@@ -95,3 +95,16 @@ describe('mapeamento do app antigo', () => {
     expect(fotos).toHaveLength(1);
   });
 });
+
+import { sugerirLimpeza } from '../src/organizar.js';
+describe('organizar nomes importados', () => {
+  it('separa CPF e CNPJ do nome e guarda o original', () => {
+    const r = sugerirLimpeza({ autorNome: 'Fulana de Tal Exemplo, CPF 123.456.789-09', reuNome: 'Clínica Exemplo S/S Ltda, 11.222.333/0001-81, e os sócios Fulano' });
+    expect(r.autorNome).toBe('Fulana de Tal Exemplo');
+    expect(r.autorCpf).toBe('123.456.789-09');
+    expect(r.reuNome).toBe('Clínica Exemplo S/S Ltda');
+    expect(r.reuCnpj).toBe('11.222.333/0001-81');
+    expect(r.observacoes).toContain('os sócios Fulano');
+    expect(sugerirLimpeza({ autorNome: 'Fulano', reuNome: 'Empresa Ltda' })).toBe(null);
+  });
+});

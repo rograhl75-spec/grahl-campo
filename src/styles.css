@@ -502,3 +502,5 @@ details.secao-etapa > .importar-fotos { border: 0; background: var(--cartao); bo
 .hon-informar input { width: 110px; text-align: right; padding: 4px 6px; border: 1px dashed #C9A44C; border-radius: 6px; background: #FFFBEF; }
 .hon-informar button { white-space: nowrap; }
 .hon-investigar { border: 1px solid #C9A44C; }
+.hon-lote { display: grid; gap: 6px; }
+.hon-log { margin: 4px 0 0; padding-left: 18px; font-size: .9rem; max-height: 220px; overflow: auto; }

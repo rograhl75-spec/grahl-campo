@@ -579,7 +579,7 @@ export function tabela(linhas, { larguras, header = true, tam = 10, alinhar = 'a
     return `<w:tr><w:trPr><w:cantSplit/>${isH ? '<w:tblHeader/>' : ''}</w:trPr>${cells}</w:tr>`;
   }).join('');
   const moldura = `<w:tblBorders><w:top w:val="single" w:sz="12" w:space="0" w:color="${AZUL}"/><w:bottom w:val="single" w:sz="12" w:space="0" w:color="${AZUL}"/></w:tblBorders>`;
-  return `<w:tbl><w:tblPr><w:tblW w:w="${LARGURA}" w:type="dxa"/><w:jc w:val="center"/>${moldura}<w:tblLayout w:type="fixed"/>` +
+  return `<w:tbl><w:tblPr><w:tblW w:w="${ws.reduce((a, b) => a + b, 0)}" w:type="dxa"/><w:jc w:val="center"/>${moldura}<w:tblLayout w:type="fixed"/>` +
     `${MARGEM_CELULA}</w:tblPr>` +
     `${grid}${rows}</w:tbl>`;
 }

@@ -1,3 +1,4 @@
+import { Honorarios } from './Honorarios.jsx';
 import { useEffect, useState } from 'preact/hooks';
 import { onSyncState, sincronizarAgora } from '../sync.js';
 import { useHash, ir } from './hooks.js';
@@ -30,6 +31,7 @@ export function App() {
   let tela;
   if (partes[0] === 'caso' && partes[1]) tela = <Caso key={partes[1]} id={decodeURIComponent(partes[1])} aba={partes[2] || 'resumo'} />;
   else if (partes[0] === 'config') tela = <Config aba={partes[1] || 'nuvem'} />;
+  else if (partes[0] === 'honorarios') tela = <Honorarios />;
   else if (partes[0] === 'paradigmas') tela = <Paradigmas aba={partes[1] || 'veiculos'} />;
   else tela = <Casos />;
   return (
@@ -40,7 +42,7 @@ export function App() {
           <span class="marca-txt">Campo<small>Perícias</small></span>
         </a>
         <nav>
-          <a href="#/" class={partes[0] === '' || partes[0] === 'caso' ? 'ativo' : ''}>Casos</a>
+          <a href="#/" class={partes[0] === '' || partes[0] === 'caso' || partes[0] === 'honorarios' ? 'ativo' : ''}>Casos</a>
           <a href="#/paradigmas" class={partes[0] === 'paradigmas' ? 'ativo' : ''}>Bases técnicas</a>
           <a href="#/config" class={partes[0] === 'config' ? 'ativo' : ''}>Configurações</a>
         </nav>

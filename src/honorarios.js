@@ -41,11 +41,9 @@ function adiantamentoPrevisto(d, fixado) {
 
 export function linhaHonorarios(c) {
   const d = c.data;
-  // valor fixado no despacho; sem ele, o máximo da tabela informado no caso (a confirmar no despacho)
-  const fixadoInf = valorReais(d.honorariosFixados);
-  const tabela = valorReais(d.honorariosTabela);
-  const fixado = isFinite(fixadoInf) ? fixadoInf : tabela;
-  const fixadoOrigem = isFinite(fixadoInf) ? 'despacho' : isFinite(tabela) ? 'tabela' : '';
+  // só o valor fixado no despacho (sem ele, investigar nos autos – nunca supor pela tabela)
+  const fixado = valorReais(d.honorariosFixados);
+  const fixadoOrigem = isFinite(fixado) ? 'despacho' : '';
   const recAd = valorReais(d.honAdiantRecebidoValor);
   const recSaldo = valorReais(d.honRecebidoValor);
   const recebido = (isFinite(recAd) ? recAd : 0) + (isFinite(recSaldo) ? recSaldo : 0);
@@ -101,7 +99,7 @@ export async function relatorioHonorariosWord(opcoes = {}) {
     const sub = l.reduce((s, x) => s + (isFinite(x.saldo) ? x.saldo : 0), 0);
     d.quadro(`${sis === 'Outro' ? 'Outros sistemas' : sis} – ${l.length} processo(s), a receber ${reais(sub)}`,
       [['Processo', 'Partes', 'Juízo', 'Laudo entregue', 'Fixado', 'Adiantamento', 'Recebido', 'A receber', 'Situação', 'Dias', 'Conferido em'],
-        ...l.map((x) => [`${x.numero}${x.tribunal ? ` (${x.tribunal})` : ''}`, x.partes, x.juizo || '—', x.entrega ? dataBR(x.entrega) : '—', `${reais(x.fixado)}${x.fixadoOrigem === 'tabela' ? ' (tabela)' : ''}`,
+        ...l.map((x) => [`${x.numero}${x.tribunal ? ` (${x.tribunal})` : ''}`, x.partes, x.juizo || '—', x.entrega ? dataBR(x.entrega) : '—', isFinite(x.fixado) ? reais(x.fixado) : 'a investigar',
           x.adiantamento ? `${reais(x.adiantamento)}${x.adiantRecebidoEm ? ` – recebido ${dataBR(x.adiantRecebidoEm)}` : ''}` : '—',
           `${reais(x.recebido)}${x.recebidoEm ? ` (${dataBR(x.recebidoEm)})` : ''}`, reais(x.saldo), x.situacao, x.dias ?? '—', x.conferidoEm ? dataBR(x.conferidoEm) : '—'])],
       { fonte: 'Dados dos casos do app; "Dias" = desde a entrega do laudo (ou a diligência, sem laudo entregue).', tam: 8, semNumero: true, alinhar: 'left',
@@ -111,4 +109,49 @@ export async function relatorioHonorariosWord(opcoes = {}) {
   if (!linhas.length) d.texto('Nenhum processo com honorários a receber.');
   const blob = await montarDocx(await modelo('timbrado-paisagem.docx'), d.xml(), { imagens: d.imagens, tituloDoc: 'Relatório de honorários periciais', comCampos: false, fontes: await fontesEmbutidas() });
   return { blob, nome: `Relatorio_honorarios_pericias_judiciais_${hojeLocal()}.docx` };
+}
+
+// ---------- Investigar os honorários nos autos (Claude) ----------
+export function promptInvestigarHonorarios(c) {
+  const d = c.data;
+  return `Sou o PERITO DO JUÍZO no processo ${d.numero || ''} (${[d.autorNome, d.reuNome].filter(Boolean).join(' × ')}; ${d.juizo || ''}). Leia os autos anexados com atenção e localize TUDO sobre os MEUS honorários periciais:
+- a decisão que nomeou o perito e fixou os honorários (valor exato em R$, item do despacho, evento/movimento e folha, data); se houve majoração, complementação ou nova fixação depois, vale a ÚLTIMA, e informe também as anteriores na observação;
+- a forma de pagamento (adiantamento e saldo, só ao final, pela parte sucumbente, pela Justiça Federal/AJG – Res. CJF 305/2014), o valor do adiantamento e quem deposita;
+- pagamentos já feitos ao perito: depósito, alvará, RPV/requisição de pagamento (AJG), transferência – com data, valor e evento.
+NÃO estime nem use valor de tabela: se o valor não estiver nos autos, deixe "honorariosFixados" vazio e diga em "observacao" o que falta (ex.: "despacho de nomeação não está nos autos anexados").
+Cite sempre o evento/movimento e a folha de onde tirou cada valor.
+
+Responda SOMENTE com um JSON:
+{"honorariosFixados": "1.086,00", "honorariosItem": "", "despachoRef": "evento 23, despacho de 10/03/2025", "honorariosForma": "Adiantamento no início e saldo ao final | Integral após a entrega do laudo (sem adiantamento) | Ao final, pela parte sucumbente (Justiça do Trabalho)", "honorariosAdiantamento": "", "honorariosDepositante": "",
+ "pagamentos": [{"tipo": "adiantamento | saldo | integral", "data": "dd/mm/aaaa", "valor": "", "evento": "", "meio": "alvará | RPV/requisição | depósito | transferência"}],
+ "situacao": "A receber | Adiantamento recebido | Alvará / requisição expedido | Quitado | Sem honorários / dispensado", "observacao": "de onde saiu cada valor e o que falta conferir"}`;
+}
+
+const isoDeBR = (t) => { const m = String(t || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+
+// grava no caso o que os autos mostram; o que você já preencheu à mão não é sobrescrito
+export async function aplicarInvestigacaoHonorarios(caseId, texto) {
+  const { extrairJson } = await import('./basesUsuario.js');
+  const { updateFields } = await import('./db.js');
+  const o = extrairJson(texto);
+  const c = await db.records.get(caseId);
+  const d = c.data, nov = {};
+  const vazio = (k) => !String(d[k] ?? '').trim();
+  for (const k of ['honorariosFixados', 'honorariosItem', 'despachoRef', 'honorariosForma', 'honorariosAdiantamento', 'honorariosDepositante']) {
+    if (String(o[k] ?? '').trim() && vazio(k)) nov[k] = String(o[k]).trim();
+  }
+  const pg = Array.isArray(o.pagamentos) ? o.pagamentos.filter((p) => isFinite(valorReais(p.valor))) : [];
+  const ad = pg.find((p) => /adiant/i.test(p.tipo || ''));
+  const sal = pg.filter((p) => !/adiant/i.test(p.tipo || ''));
+  if (ad && vazio('honAdiantRecebidoValor')) { nov.honAdiantRecebidoValor = String(ad.valor); const iso = isoDeBR(ad.data); if (iso) nov.honAdiantRecebidoEm = iso; }
+  if (sal.length && vazio('honRecebidoValor')) {
+    nov.honRecebidoValor = sal.reduce((s, p) => s + valorReais(p.valor), 0).toFixed(2).replace('.', ',');
+    const iso = isoDeBR(sal[sal.length - 1].data); if (iso) nov.honRecebidoEm = iso;
+  }
+  const SIT = ['A receber', 'Adiantamento recebido', 'Alvará / requisição expedido', 'Quitado', 'Sem honorários / dispensado'];
+  if (SIT.includes(o.situacao) && vazio('honSituacao') && o.situacao !== 'A receber') nov.honSituacao = o.situacao;
+  const obs = [String(o.observacao || '').trim(), ...pg.map((p) => `${p.tipo || 'pagamento'} ${p.valor} em ${p.data || '?'} (${p.meio || ''}${p.evento ? `, ${p.evento}` : ''})`)].filter(Boolean).join('\n');
+  if (obs) nov.honObs = [String(d.honObs || '').trim(), `Autos lidos em ${dataBR(hojeLocal())}: ${obs}`].filter(Boolean).join('\n');
+  if (Object.keys(nov).length) await updateFields(caseId, nov);
+  return { gravados: Object.keys(nov).filter((k) => k !== 'honObs'), fixado: nov.honorariosFixados || d.honorariosFixados || '', observacao: String(o.observacao || '') };
 }

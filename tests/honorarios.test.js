@@ -34,4 +34,12 @@ describe('honorários das perícias judiciais', () => {
     for (const x of ['RELATÓRIO DE HONORÁRIOS PERICIAIS', '5000001-00.2024.4.04.7001', 'Projudi', 'Quitado']) expect(t).toContain(x);
     expect(t).toMatch(/R\$\s700,00/);
   });
+  it('sem valor fixado usa o máximo da tabela; diligência futura não conta dias', async () => {
+    const { db } = await import('../src/db.js');
+    const c = await createRecord('caso', null, { tipoAtuacao: 'Judicial', papel: 'Perito do Juízo', autorNome: 'Autor C', numero: '5000003-00.2024.4.04.7001', honorariosTabela: '248,53', dataDiligencia: '2999-01-10' });
+    const l = linhaHonorarios(await db.records.get(c.id));
+    expect(l).toMatchObject({ fixado: 248.53, fixadoOrigem: 'tabela', dias: null, futuraDiligencia: '2999-01-10' });
+    const d = await createRecord('caso', null, { tipoAtuacao: 'Judicial', papel: 'Perito do Juízo', autorNome: 'Autor D', numero: '5000004-00.2024.4.04.7001' });
+    expect(linhaHonorarios(await db.records.get(d.id))).toMatchObject({ fixadoOrigem: '', saldo: NaN });
+  });
 });

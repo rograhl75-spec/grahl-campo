@@ -3,6 +3,8 @@ import { useLive } from './hooks.js';
 import { relatorioHonorariosDados, relatorioHonorariosWord, reais } from '../honorarios.js';
 import { baixarArquivo } from '../backup.js';
 import { dataBR } from '../docx/reports.js';
+import { updateFields } from '../db.js';
+import { avisarAlteracao } from '../sync.js';
 
 const SISTEMAS = [['eproc', 'eproc', 's-eproc'], ['Projudi', 'Projudi', 's-projudi'], ['PJe', 'PJe', 's-pje'], ['Outro', 'Outros sistemas', 's-outro']];
 const CLS_SIT = { 'A receber': 'h-receber', 'Adiantamento recebido': 'h-parcial', 'Alvará / requisição expedido': 'h-alvara', Quitado: 'h-ok', 'Sem honorários / dispensado': 'h-sem' };
@@ -35,7 +37,7 @@ export function Honorarios() {
           <div class="kpi"><small>Recebido</small><b>{reais(totais.recebido)}</b></div>
           <div class="kpi destaque"><small>A receber</small><b>{reais(totais.saldo)}</b></div>
         </div>
-        {totais.semValor > 0 && <p class="aviso-txt">{totais.semValor} processo(s) sem valor fixado informado: complete em cada caso (1. Autos → Honorários e despacho).</p>}
+        {totais.semValor > 0 && <p class="aviso-txt">{totais.semValor} processo(s) sem valor fixado: digite o valor do despacho direto na coluna "Fixado" (grava no caso).</p>}
         <div class="linha-botoes hon-filtros">
           <label class="check"><input type="checkbox" checked={quitados} onChange={(e) => setQuitados(e.currentTarget.checked)} /> incluir os quitados</label>
           <label class="campo inline"><span class="rotulo">desde</span><input type="date" value={desde} onInput={(e) => setDesde(e.currentTarget.value)} /></label>
@@ -60,11 +62,18 @@ export function Honorarios() {
                     <td><a href={`#/caso/${encodeURIComponent(x.id)}/cadastro`} class="mono">{x.numero}</a>{x.tribunal && <small class="suave"> {x.tribunal}</small>}</td>
                     <td>{x.partes}{x.juizo && <><br /><small class="suave">{x.juizo}</small></>}</td>
                     <td>{x.entrega ? dataBR(x.entrega) : <span class="suave">—</span>}</td>
-                    <td class="num">{reais(x.fixado)}{x.adiantamento ? <><br /><small class="suave">adiant. {reais(x.adiantamento)}</small></> : null}</td>
+                    <td class="num">{x.fixadoOrigem === 'despacho' ? reais(x.fixado) : (
+                      <span class="hon-informar">
+                        <input inputMode="decimal" placeholder={x.fixadoOrigem === 'tabela' ? reais(x.fixado) : 'informar'} title="Valor fixado no despacho – grava no caso"
+                          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                          onBlur={async (e) => { const v = e.currentTarget.value.trim(); if (!v) return; await updateFields(x.id, { honorariosFixados: v }); avisarAlteracao(); setMsg(`✓ Valor fixado gravado no caso ${x.numero}.`); }} />
+                        {x.fixadoOrigem === 'tabela' && <small class="suave">pela tabela – confirme</small>}
+                      </span>)}
+                      {x.adiantamento ? <><br /><small class="suave">adiant. {reais(x.adiantamento)}</small></> : null}</td>
                     <td class="num">{reais(x.recebido)}</td>
                     <td class="num"><b>{reais(x.saldo)}</b></td>
                     <td><span class={`hon-sit ${CLS_SIT[x.situacao] || ''}`}>{x.situacao}</span></td>
-                    <td class={`num ${x.dias > 180 ? 'alerta-txt' : x.dias > 90 ? 'aviso-txt' : ''}`}>{x.dias ?? '—'}</td>
+                    <td class={`num ${x.dias > 180 ? 'alerta-txt' : x.dias > 90 ? 'aviso-txt' : ''}`}>{x.dias ?? (x.futuraDiligencia ? <small class="suave">diligência {dataBR(x.futuraDiligencia)}</small> : '—')}</td>
                     <td>{x.conferidoEm ? dataBR(x.conferidoEm) : <span class="suave">—</span>}</td>
                   </tr>
                 ))}</tbody>

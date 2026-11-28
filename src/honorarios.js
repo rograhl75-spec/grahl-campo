@@ -41,7 +41,11 @@ function adiantamentoPrevisto(d, fixado) {
 
 export function linhaHonorarios(c) {
   const d = c.data;
-  const fixado = valorReais(d.honorariosFixados);
+  // valor fixado no despacho; sem ele, o máximo da tabela informado no caso (a confirmar no despacho)
+  const fixadoInf = valorReais(d.honorariosFixados);
+  const tabela = valorReais(d.honorariosTabela);
+  const fixado = isFinite(fixadoInf) ? fixadoInf : tabela;
+  const fixadoOrigem = isFinite(fixadoInf) ? 'despacho' : isFinite(tabela) ? 'tabela' : '';
   const recAd = valorReais(d.honAdiantRecebidoValor);
   const recSaldo = valorReais(d.honRecebidoValor);
   const recebido = (isFinite(recAd) ? recAd : 0) + (isFinite(recSaldo) ? recSaldo : 0);
@@ -51,12 +55,14 @@ export function linhaHonorarios(c) {
   const sis = sistemaDoProcesso(d.numero, d);
   const entrega = d.laudoData || '';
   const base = entrega || d.dataDiligencia || '';
-  const dias = base && situacao !== 'Quitado' ? Math.round((new Date(`${hojeLocal()}T12:00:00`) - new Date(`${base}T12:00:00`)) / 86400000) : null;
+  // dias parado: só depois da entrega do laudo ou da diligência já realizada (data futura não conta)
+  const dias0 = base && situacao !== 'Quitado' ? Math.round((new Date(`${hojeLocal()}T12:00:00`) - new Date(`${base}T12:00:00`)) / 86400000) : null;
+  const dias = dias0 !== null && dias0 >= 0 ? dias0 : null;
   return {
     id: c.id, numero: v(d.numero) || 'sem número', ...sis,
     partes: [d.autorNome, d.reuNome].filter(Boolean).join(' × ') || 'Caso sem nome',
     juizo: [d.juizo, d.comarca].filter(Boolean).join(' – '), fase: d.fase || 'A preparar',
-    forma: d.honorariosForma || '', fixado, adiantamento: adiantamentoPrevisto(d, fixado), recebido, saldo, situacao,
+    forma: d.honorariosForma || '', fixado, fixadoOrigem, futuraDiligencia: dias0 !== null && dias0 < 0 ? base : '', adiantamento: adiantamentoPrevisto(d, fixado), recebido, saldo, situacao,
     entrega, adiantRecebidoEm: d.honAdiantRecebidoEm || '', recebidoEm: d.honRecebidoEm || '', conferidoEm: d.honConferidoEm || '',
     dias, obs: v(d.honObs),
   };
@@ -95,7 +101,7 @@ export async function relatorioHonorariosWord(opcoes = {}) {
     const sub = l.reduce((s, x) => s + (isFinite(x.saldo) ? x.saldo : 0), 0);
     d.quadro(`${sis === 'Outro' ? 'Outros sistemas' : sis} – ${l.length} processo(s), a receber ${reais(sub)}`,
       [['Processo', 'Partes', 'Juízo', 'Laudo entregue', 'Fixado', 'Adiantamento', 'Recebido', 'A receber', 'Situação', 'Dias', 'Conferido em'],
-        ...l.map((x) => [`${x.numero}${x.tribunal ? ` (${x.tribunal})` : ''}`, x.partes, x.juizo || '—', x.entrega ? dataBR(x.entrega) : '—', reais(x.fixado),
+        ...l.map((x) => [`${x.numero}${x.tribunal ? ` (${x.tribunal})` : ''}`, x.partes, x.juizo || '—', x.entrega ? dataBR(x.entrega) : '—', `${reais(x.fixado)}${x.fixadoOrigem === 'tabela' ? ' (tabela)' : ''}`,
           x.adiantamento ? `${reais(x.adiantamento)}${x.adiantRecebidoEm ? ` – recebido ${dataBR(x.adiantRecebidoEm)}` : ''}` : '—',
           `${reais(x.recebido)}${x.recebidoEm ? ` (${dataBR(x.recebidoEm)})` : ''}`, reais(x.saldo), x.situacao, x.dias ?? '—', x.conferidoEm ? dataBR(x.conferidoEm) : '—'])],
       { fonte: 'Dados dos casos do app; "Dias" = desde a entrega do laudo (ou a diligência, sem laudo entregue).', tam: 8, semNumero: true, alinhar: 'left',

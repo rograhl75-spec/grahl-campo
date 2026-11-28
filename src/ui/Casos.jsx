@@ -113,6 +113,7 @@ export function Casos() {
     <div class="pagina">
       <div class="barra-casos">
         <input class="busca" type="search" placeholder="Buscar por nome, número, CPF, CNPJ, empresa, vara…" value={busca} onInput={(e) => setBusca(e.currentTarget.value)} />
+        <a class="botao sec grande" href="#/honorarios" title="Honorários das perícias judiciais: o que falta receber, para conferir no eproc, no Projudi e no PJe">Honorários judiciais</a>
         <button type="button" class="primario grande" onClick={novo}>＋ Novo caso</button>
       </div>
 

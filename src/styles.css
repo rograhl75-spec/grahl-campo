@@ -476,3 +476,24 @@ details.secao-etapa > .importar-fotos { border: 0; background: var(--cartao); bo
 .tabela-simples { border-collapse: collapse; width: 100%; font-size: 0.9em; }
 .tabela-simples th, .tabela-simples td { border-bottom: 1px solid #E5E9F0; padding: 4px 6px; text-align: left; vertical-align: top; }
 .tabela-rolagem { overflow-x: auto; }
+
+/* relatório de honorários (perícias judiciais) */
+.hon-cabeca { display: grid; gap: 14px; }
+.hon-titulo { display: flex; align-items: center; gap: 14px; }
+.hon-titulo img { height: 44px; background: #1B365D; padding: 6px 10px; border-radius: 8px; }
+.hon-titulo h2 { margin: 0; color: #1B365D; }
+.hon-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.kpi { background: #F5F7FA; border: 1px solid #E3E8EF; border-radius: 10px; padding: 10px 14px; display: grid; }
+.kpi small { color: #5B6B82; text-transform: uppercase; letter-spacing: .04em; font-size: .72rem; }
+.kpi b { font-size: 1.35rem; color: #1B365D; }
+.kpi.destaque { background: #1B365D; border-color: #1B365D; } .kpi.destaque small { color: #C9A44C; } .kpi.destaque b { color: #fff; }
+.hon-filtros { align-items: center; gap: 14px; }
+.campo.inline { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.hon-grupo h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sistema { color: #fff; border-radius: 6px; padding: 2px 8px; font-size: .78rem; font-weight: 700; letter-spacing: .03em; }
+.s-eproc { background: #1E8C72; } .s-projudi { background: #2F6DB5; } .s-pje { background: #7A4FB0; } .s-outro { background: #6B7280; }
+.hon-tabela td.num, .hon-tabela th.num { text-align: right; white-space: nowrap; }
+.hon-tabela .mono { font-family: ui-monospace, Menlo, monospace; font-size: .85em; }
+.hon-sit { border-radius: 999px; padding: 2px 8px; font-size: .78rem; font-weight: 600; white-space: nowrap; }
+.h-receber { background: #FDECEA; color: #8C1D18; } .h-parcial { background: #FFF6E0; color: #8A5A00; } .h-alvara { background: #E8F0FB; color: #1B4F8F; }
+.h-ok { background: #E3F4EE; color: #166B55; } .h-sem { background: #EEF0F3; color: #4B5563; }

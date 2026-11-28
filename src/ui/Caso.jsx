@@ -2,7 +2,7 @@ import { useEffect } from 'preact/hooks';
 import { db, softDelete, updateFields } from '../db.js';
 import { avisarAlteracao } from '../sync.js';
 import {
-  TIPO_ATUACAO, JUSTICA, MATERIA, PAPEL, OBJETO, FASE, CONTRATADO_POR, CAMPOS_ACIDENTE, ehAcidente, CAMPOS_PROCESSO, CAMPOS_PARTES, CAMPOS_PRAZOS, CAMPOS_HONORARIOS, CAMPOS_PPP, tituloCaso, contextoLegal, ehParecerTecnico, FINALIDADE_PARECER, faseComVistoriaMarcada } from '../schema.js';
+  TIPO_ATUACAO, JUSTICA, MATERIA, PAPEL, OBJETO, FASE, CONTRATADO_POR, CAMPOS_ACIDENTE, ehAcidente, CAMPOS_PROCESSO, CAMPOS_PARTES, CAMPOS_PRAZOS, CAMPOS_HONORARIOS, CAMPOS_RECEBIMENTO_HON, CAMPOS_PPP, tituloCaso, contextoLegal, ehParecerTecnico, FINALIDADE_PARECER, faseComVistoriaMarcada } from '../schema.js';
 import { useLive, ir } from './hooks.js';
 import { PROFISSOES } from '../data/profissoes.js';
 import { siglaTipo, FASE_COR } from './Casos.jsx';
@@ -213,6 +213,13 @@ function Resumo({ rec }) {
             <p class="dica">Números dos itens do despacho (depósito, aceite, alvará, data da perícia, ofício, prazo do laudo): a extração dos autos preenche.</p>
             <Campos rec={rec} campos={honItens} />
           </details>
+          {!extra && (
+            <details class="opcoes-caso" open={!!(c.honAdiantRecebidoEm || c.honRecebidoEm || c.honSituacao)}>
+              <summary>Recebimento – conferido no eproc / Projudi / PJe{c.honSituacao ? ` (${c.honSituacao})` : ''}</summary>
+              <p class="dica">Perícia judicial não vai para o app de recebimentos: registre aqui o que o tribunal pagou. Tudo aparece no <a href="#/honorarios">Relatório de honorários</a>.</p>
+              <Campos rec={rec} campos={CAMPOS_RECEBIMENTO_HON} />
+            </details>
+          )}
         </section>
       )}
       <div class="largo linha-botoes"><button type="button" class="mini perigo" onClick={excluir}>Mover caso para a lixeira</button></div>

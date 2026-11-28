@@ -1,8 +1,12 @@
-import { useState } from 'preact/hooks';
+import { useState, useEffect } from 'preact/hooks';
 import { useLive } from './hooks.js';
-import { relatorioHonorariosDados, relatorioHonorariosWord, reais } from '../honorarios.js';
+import { relatorioHonorariosDados, relatorioHonorariosWord, reais, promptInvestigarHonorarios, aplicarInvestigacaoHonorarios } from '../honorarios.js';
+import { BotaoClaudeDireto, anexosDosAutos } from './ClaudeDireto.jsx';
+import { db } from '../db.js';
 import { baixarArquivo } from '../backup.js';
 import { dataBR } from '../docx/reports.js';
+import { updateFields } from '../db.js';
+import { avisarAlteracao } from '../sync.js';
 
 const SISTEMAS = [['eproc', 'eproc', 's-eproc'], ['Projudi', 'Projudi', 's-projudi'], ['PJe', 'PJe', 's-pje'], ['Outro', 'Outros sistemas', 's-outro']];
 const CLS_SIT = { 'A receber': 'h-receber', 'Adiantamento recebido': 'h-parcial', 'Alvará / requisição expedido': 'h-alvara', Quitado: 'h-ok', 'Sem honorários / dispensado': 'h-sem' };
@@ -13,6 +17,7 @@ export function Honorarios() {
   const [quitados, setQuitados] = useState(false);
   const [desde, setDesde] = useState('');
   const [msg, setMsg] = useState('');
+  const [investigar, setInvestigar] = useState(null);
   const dados = useLive(() => relatorioHonorariosDados({ incluirQuitados: quitados, desde }), [quitados, desde], null);
   if (!dados) return <p class="vazio">Carregando…</p>;
   const { linhas, totais } = dados;
@@ -35,7 +40,7 @@ export function Honorarios() {
           <div class="kpi"><small>Recebido</small><b>{reais(totais.recebido)}</b></div>
           <div class="kpi destaque"><small>A receber</small><b>{reais(totais.saldo)}</b></div>
         </div>
-        {totais.semValor > 0 && <p class="aviso-txt">{totais.semValor} processo(s) sem valor fixado informado: complete em cada caso (1. Autos → Honorários e despacho).</p>}
+        {totais.semValor > 0 && <p class="aviso-txt">{totais.semValor} processo(s) sem valor fixado no caso: toque em "🔎 investigar nos autos" (o Claude lê os autos do caso e grava o valor fixado e os pagamentos encontrados) ou digite o valor.</p>}
         <div class="linha-botoes hon-filtros">
           <label class="check"><input type="checkbox" checked={quitados} onChange={(e) => setQuitados(e.currentTarget.checked)} /> incluir os quitados</label>
           <label class="campo inline"><span class="rotulo">desde</span><input type="date" value={desde} onInput={(e) => setDesde(e.currentTarget.value)} /></label>
@@ -44,6 +49,7 @@ export function Honorarios() {
         {msg && <p class="ok-msg">{msg}</p>}
       </section>
 
+      {investigar && <InvestigarAutos x={investigar} fechar={() => setInvestigar(null)} setMsg={setMsg} />}
       {!linhas.length && <p class="vazio grande">Nenhuma perícia judicial com honorários a receber.</p>}
       {SISTEMAS.map(([k, rot, cls]) => {
         const l = linhas.filter((x) => x.sistema === k);
@@ -60,11 +66,18 @@ export function Honorarios() {
                     <td><a href={`#/caso/${encodeURIComponent(x.id)}/cadastro`} class="mono">{x.numero}</a>{x.tribunal && <small class="suave"> {x.tribunal}</small>}</td>
                     <td>{x.partes}{x.juizo && <><br /><small class="suave">{x.juizo}</small></>}</td>
                     <td>{x.entrega ? dataBR(x.entrega) : <span class="suave">—</span>}</td>
-                    <td class="num">{reais(x.fixado)}{x.adiantamento ? <><br /><small class="suave">adiant. {reais(x.adiantamento)}</small></> : null}</td>
+                    <td class="num">{x.fixadoOrigem === 'despacho' ? reais(x.fixado) : (
+                      <span class="hon-informar">
+                        <button type="button" class="mini primario" onClick={() => setInvestigar(x)}>🔎 investigar nos autos</button>
+                        <input inputMode="decimal" placeholder="ou digite" title="Valor fixado no despacho – grava no caso"
+                          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                          onBlur={async (e) => { const v = e.currentTarget.value.trim(); if (!v) return; await updateFields(x.id, { honorariosFixados: v }); avisarAlteracao(); setMsg(`✓ Valor fixado gravado no caso ${x.numero}.`); }} />
+                      </span>)}
+                      {x.adiantamento ? <><br /><small class="suave">adiant. {reais(x.adiantamento)}</small></> : null}</td>
                     <td class="num">{reais(x.recebido)}</td>
                     <td class="num"><b>{reais(x.saldo)}</b></td>
                     <td><span class={`hon-sit ${CLS_SIT[x.situacao] || ''}`}>{x.situacao}</span></td>
-                    <td class={`num ${x.dias > 180 ? 'alerta-txt' : x.dias > 90 ? 'aviso-txt' : ''}`}>{x.dias ?? '—'}</td>
+                    <td class={`num ${x.dias > 180 ? 'alerta-txt' : x.dias > 90 ? 'aviso-txt' : ''}`}>{x.dias ?? (x.futuraDiligencia ? <small class="suave">diligência {dataBR(x.futuraDiligencia)}</small> : '—')}</td>
                     <td>{x.conferidoEm ? dataBR(x.conferidoEm) : <span class="suave">—</span>}</td>
                   </tr>
                 ))}</tbody>
@@ -75,5 +88,29 @@ export function Honorarios() {
       })}
       <p class="dica">Registre o que o tribunal pagou em cada caso: 1. Autos → Honorários e despacho → "Recebimento". "Dias" = desde a entrega do laudo (ou a diligência, sem laudo entregue).</p>
     </div>
+  );
+}
+
+// Lê os autos guardados no caso (1. Autos → A) com o Claude e grava o valor fixado, a forma e os pagamentos achados
+function InvestigarAutos({ x, fechar, setMsg }) {
+  const [n, setN] = useState(null);
+  const [res, setRes] = useState(null);
+  useEffect(() => { db.records.where('[caseId+kind]').equals([x.id, 'anexo']).toArray().then((l) => setN(l.filter((r) => !r.deleted && r.data.descricao === 'autos').length)); }, [x.id]);
+  return (
+    <section class="bloco hon-investigar">
+      <div class="linha-botoes entre"><h3>🔎 Investigar os honorários nos autos – {x.numero}</h3><button type="button" class="mini sec" onClick={fechar}>fechar</button></div>
+      <p class="dica">{x.partes}. O Claude lê {n === null ? 'os autos' : n ? `os ${n} PDF(s) dos autos guardados no caso` : 'os arquivos que você anexar abaixo (o caso não tem os autos guardados)'} e procura a decisão que fixou os honorários, a forma de pagamento e os pagamentos já feitos (alvará, RPV, depósito), com evento e folha. Não usa valor de tabela. O que você já preencheu no caso não é sobrescrito. Para ver pagamentos recentes, anexe a cópia atualizada dos autos ou o extrato do eproc/Projudi.</p>
+      <BotaoClaudeDireto rotulo="Ler os autos e buscar os honorários" permitirArquivos rotuloArquivos="Anexar autos atualizados ou extrato de pagamentos (PDF)"
+        instrucao={async () => promptInvestigarHonorarios(await db.records.get(x.id))}
+        anexos={() => anexosDosAutos(x.id)}
+        onResposta={async (t) => {
+          const r = await aplicarInvestigacaoHonorarios(x.id, t);
+          setRes(r);
+          const m = r.fixado ? `✓ ${x.numero}: valor fixado ${r.fixado}${r.gravados.length ? ` (${r.gravados.length} campo(s) gravado(s) no caso)` : ''}.` : `${x.numero}: o valor fixado não foi encontrado nos autos. ${r.observacao}`;
+          setMsg(m);
+          return m;
+        }} />
+      {res && <p class="dica">{res.observacao}</p>}
+    </section>
   );
 }

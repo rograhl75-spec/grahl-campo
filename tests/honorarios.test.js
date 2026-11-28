@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import JSZip from 'jszip';
 import { createRecord } from '../src/db.js';
-import { sistemaDoProcesso, linhaHonorarios, relatorioHonorariosDados, relatorioHonorariosWord, valorReais } from '../src/honorarios.js';
+import { aplicarInvestigacaoHonorarios, sistemaDoProcesso, linhaHonorarios, relatorioHonorariosDados, relatorioHonorariosWord, valorReais } from '../src/honorarios.js';
 
 // Dados sintéticos.
 beforeAll(() => {
@@ -33,5 +33,25 @@ describe('honorários das perícias judiciais', () => {
     const t = (await (await JSZip.loadAsync(await r.blob.arrayBuffer())).file('word/document.xml').async('string')).replace(/<[^>]+>/g, ' ');
     for (const x of ['RELATÓRIO DE HONORÁRIOS PERICIAIS', '5000001-00.2024.4.04.7001', 'Projudi', 'Quitado']) expect(t).toContain(x);
     expect(t).toMatch(/R\$\s700,00/);
+  });
+  it('sem valor fixado não usa a tabela; diligência futura não conta dias', async () => {
+    const { db } = await import('../src/db.js');
+    const c = await createRecord('caso', null, { tipoAtuacao: 'Judicial', papel: 'Perito do Juízo', autorNome: 'Autor C', numero: '5000003-00.2024.4.04.7001', honorariosTabela: '248,53', dataDiligencia: '2999-01-10' });
+    const l = linhaHonorarios(await db.records.get(c.id));
+    expect(l).toMatchObject({ fixadoOrigem: '', dias: null, futuraDiligencia: '2999-01-10' });
+    expect(Number.isNaN(l.fixado)).toBe(true);
+    const d = await createRecord('caso', null, { tipoAtuacao: 'Judicial', papel: 'Perito do Juízo', autorNome: 'Autor D', numero: '5000004-00.2024.4.04.7001' });
+    expect(linhaHonorarios(await db.records.get(d.id))).toMatchObject({ fixadoOrigem: '', saldo: NaN });
+  });
+  it('grava o que os autos mostram, sem sobrescrever o que já foi preenchido', async () => {
+    const { db } = await import('../src/db.js');
+    const c = await createRecord('caso', null, { tipoAtuacao: 'Judicial', papel: 'Perito do Juízo', autorNome: 'Autor E', numero: '5000005-00.2024.4.04.7001', honorariosForma: 'Integral após a entrega do laudo (sem adiantamento)' });
+    const r = await aplicarInvestigacaoHonorarios(c.id, JSON.stringify({ honorariosFixados: '1.086,00', despachoRef: 'evento 23', honorariosForma: 'Adiantamento no início e saldo ao final',
+      pagamentos: [{ tipo: 'adiantamento', data: '02/03/2026', valor: '325,80', evento: 'evento 40', meio: 'RPV/requisição' }], situacao: 'Adiantamento recebido', observacao: 'Fixado no evento 23.' }));
+    const d = (await db.records.get(c.id)).data;
+    expect(d).toMatchObject({ honorariosFixados: '1.086,00', despachoRef: 'evento 23', honorariosForma: 'Integral após a entrega do laudo (sem adiantamento)', honAdiantRecebidoValor: '325,80', honAdiantRecebidoEm: '2026-03-02', honSituacao: 'Adiantamento recebido' });
+    expect(d.honObs).toMatch(/evento 40/);
+    expect(r.fixado).toBe('1.086,00');
+    expect(linhaHonorarios(await db.records.get(c.id))).toMatchObject({ fixado: 1086, recebido: 325.8, saldo: 760.2 });
   });
 });

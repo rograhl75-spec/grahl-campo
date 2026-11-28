@@ -5,6 +5,8 @@ import { FASE, NOVO_CASO } from '../schema.js';
 import { dataBR } from '../docx/reports.js';
 import { useLive, ir } from './hooks.js';
 import { usosDaArt, situacaoArt } from '../artUso.js';
+import { sincronizarRecebimentos } from '../recebimentos.js';
+import { useEffect } from 'preact/hooks';
 
 function semAcento(s) {
   return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -118,6 +120,7 @@ export function Casos() {
       </div>
 
       <AvisoArts casos={casos} />
+      <AvisoRecebimentos />
 
       {tiposPresentes.length > 1 && (
         <div class="chips filtros tipos-caso">
@@ -225,6 +228,25 @@ function AvisoArts({ casos }) {
     <div class="evidencias alerta" role="status">
       {lista.map(({ a, s }) => <span><b>ART nº {a.data.numero || '—'}</b>{a.data.finalidade ? ` (${a.data.finalidade})` : ''}: {s.texto}.</span>)}
       <span><a href="#/config/arts">Configurações → ARTs</a>: relatório de uso e cadastro da nova ART.</span>
+    </div>
+  );
+}
+
+// app de recebimentos: uma rodada por sessão ao abrir a tela inicial (casos extrajudiciais novos e mudanças de fase)
+let rodadaRecebimentos = null;
+function AvisoRecebimentos() {
+  const [r, setR] = useState(null);
+  useEffect(() => {
+    if (!rodadaRecebimentos) rodadaRecebimentos = sincronizarRecebimentos().catch((e) => ({ erro: e.message }));
+    rodadaRecebimentos.then(setR);
+  }, []);
+  if (!r) return null;
+  if (r.erro) return <div class="evidencias alerta" role="status"><span>App de recebimentos: {r.erro} <a href="#/config/recebimentos">Configurações → Recebimentos</a></span></div>;
+  if (!r.pendentes && !r.criados) return null;
+  return (
+    <div class="evidencias" role="status">
+      {r.criados > 0 && <span>✓ {r.criados} trabalho(s) extrajudicial(is) criado(s) no app de recebimentos.</span>}
+      {r.pendentes > 0 && <span>{r.pendentes} caso(s) extrajudicial(is) aguardam você ligar ou criar no app de recebimentos: <a href="#/config/recebimentos">Configurações → Recebimentos → Prévia</a>.</span>}
     </div>
   );
 }

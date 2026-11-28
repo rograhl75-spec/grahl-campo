@@ -2,6 +2,7 @@ import { useState, useEffect } from 'preact/hooks';
 import { useLive } from './hooks.js';
 import { relatorioHonorariosDados, relatorioHonorariosWord, reais, promptInvestigarHonorarios, aplicarInvestigacaoHonorarios } from '../honorarios.js';
 import { BotaoClaudeDireto, anexosDosAutos } from './ClaudeDireto.jsx';
+import { perguntarClaude, temClaude } from '../claudeApi.js';
 import { db } from '../db.js';
 import { baixarArquivo } from '../backup.js';
 import { dataBR } from '../docx/reports.js';
@@ -40,6 +41,7 @@ export function Honorarios() {
           <div class="kpi"><small>Recebido</small><b>{reais(totais.recebido)}</b></div>
           <div class="kpi destaque"><small>A receber</small><b>{reais(totais.saldo)}</b></div>
         </div>
+        {totais.semValor > 0 && <InvestigarTodos linhas={linhas.filter((x) => x.fixadoOrigem !== 'despacho')} setMsg={setMsg} />}
         {totais.semValor > 0 && <p class="aviso-txt">{totais.semValor} processo(s) sem valor fixado no caso: toque em "🔎 investigar nos autos" (o Claude lê os autos do caso e grava o valor fixado e os pagamentos encontrados) ou digite o valor.</p>}
         <div class="linha-botoes hon-filtros">
           <label class="check"><input type="checkbox" checked={quitados} onChange={(e) => setQuitados(e.currentTarget.checked)} /> incluir os quitados</label>
@@ -49,7 +51,6 @@ export function Honorarios() {
         {msg && <p class="ok-msg">{msg}</p>}
       </section>
 
-      {investigar && <InvestigarAutos x={investigar} fechar={() => setInvestigar(null)} setMsg={setMsg} />}
       {!linhas.length && <p class="vazio grande">Nenhuma perícia judicial com honorários a receber.</p>}
       {SISTEMAS.map(([k, rot, cls]) => {
         const l = linhas.filter((x) => x.sistema === k);
@@ -61,14 +62,14 @@ export function Honorarios() {
             <div class="tabela-rolagem">
               <table class="tabela-simples hon-tabela">
                 <thead><tr><th>Processo</th><th>Partes / juízo</th><th>Laudo</th><th class="num">Fixado</th><th class="num">Recebido</th><th class="num">A receber</th><th>Situação</th><th class="num">Dias</th><th>Conferido</th></tr></thead>
-                <tbody>{l.map((x) => (
-                  <tr>
+                <tbody>{l.map((x) => (<>
+                  <tr key={x.id}>
                     <td><a href={`#/caso/${encodeURIComponent(x.id)}/cadastro`} class="mono">{x.numero}</a>{x.tribunal && <small class="suave"> {x.tribunal}</small>}</td>
                     <td>{x.partes}{x.juizo && <><br /><small class="suave">{x.juizo}</small></>}</td>
                     <td>{x.entrega ? dataBR(x.entrega) : <span class="suave">—</span>}</td>
                     <td class="num">{x.fixadoOrigem === 'despacho' ? reais(x.fixado) : (
                       <span class="hon-informar">
-                        <button type="button" class="mini primario" onClick={() => setInvestigar(x)}>🔎 investigar nos autos</button>
+                        <button type="button" class="mini primario" onClick={() => setInvestigar(investigar && investigar.id === x.id ? null : x)}>🔎 {investigar && investigar.id === x.id ? 'fechar' : 'investigar nos autos'}</button>
                         <input inputMode="decimal" placeholder="ou digite" title="Valor fixado no despacho – grava no caso"
                           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                           onBlur={async (e) => { const v = e.currentTarget.value.trim(); if (!v) return; await updateFields(x.id, { honorariosFixados: v }); avisarAlteracao(); setMsg(`✓ Valor fixado gravado no caso ${x.numero}.`); }} />
@@ -80,7 +81,10 @@ export function Honorarios() {
                     <td class={`num ${x.dias > 180 ? 'alerta-txt' : x.dias > 90 ? 'aviso-txt' : ''}`}>{x.dias ?? (x.futuraDiligencia ? <small class="suave">diligência {dataBR(x.futuraDiligencia)}</small> : '—')}</td>
                     <td>{x.conferidoEm ? dataBR(x.conferidoEm) : <span class="suave">—</span>}</td>
                   </tr>
-                ))}</tbody>
+                  {investigar && investigar.id === x.id && (
+                    <tr key={`${x.id}-inv`}><td colSpan={9}><InvestigarAutos x={x} fechar={() => setInvestigar(null)} setMsg={setMsg} /></td></tr>
+                  )}
+                </>))}</tbody>
               </table>
             </div>
           </section>
@@ -97,7 +101,7 @@ function InvestigarAutos({ x, fechar, setMsg }) {
   const [res, setRes] = useState(null);
   useEffect(() => { db.records.where('[caseId+kind]').equals([x.id, 'anexo']).toArray().then((l) => setN(l.filter((r) => !r.deleted && r.data.descricao === 'autos').length)); }, [x.id]);
   return (
-    <section class="bloco hon-investigar">
+    <section class="bloco hon-investigar" ref={(el) => { if (el && !el.dataset.visto) { el.dataset.visto = '1'; el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } }}>
       <div class="linha-botoes entre"><h3>🔎 Investigar os honorários nos autos – {x.numero}</h3><button type="button" class="mini sec" onClick={fechar}>fechar</button></div>
       <p class="dica">{x.partes}. O Claude lê {n === null ? 'os autos' : n ? `os ${n} PDF(s) dos autos guardados no caso` : 'os arquivos que você anexar abaixo (o caso não tem os autos guardados)'} e procura a decisão que fixou os honorários, a forma de pagamento e os pagamentos já feitos (alvará, RPV, depósito), com evento e folha. Não usa valor de tabela. O que você já preencheu no caso não é sobrescrito. Para ver pagamentos recentes, anexe a cópia atualizada dos autos ou o extrato do eproc/Projudi.</p>
       <BotaoClaudeDireto rotulo="Ler os autos e buscar os honorários" permitirArquivos rotuloArquivos="Anexar autos atualizados ou extrato de pagamentos (PDF)"
@@ -112,5 +116,44 @@ function InvestigarAutos({ x, fechar, setMsg }) {
         }} />
       {res && <p class="dica">{res.observacao}</p>}
     </section>
+  );
+}
+
+// Investiga em sequência todos os processos sem valor fixado que têm os autos guardados no caso
+function InvestigarTodos({ linhas, setMsg }) {
+  const [rodando, setRodando] = useState(false);
+  const [log, setLog] = useState([]);
+  const [parar, setParar] = useState(false);
+  if (!temClaude()) return null;
+  const rodar = async () => {
+    setRodando(true); setLog([]); setParar(false);
+    const comAutos = [], semAutos = [];
+    for (const x of linhas) ((await anexosDosAutos(x.id)).length ? comAutos : semAutos).push(x);
+    const add = (t) => setLog((l) => [...l, t]);
+    if (semAutos.length) add(`Sem os autos guardados no caso (anexe em 1. Autos → A ou use o botão do processo): ${semAutos.map((x) => x.numero).join(', ')}.`);
+    let ok = 0;
+    for (const [i, x] of comAutos.entries()) {
+      if (window.__pararHon) { add('Interrompido.'); break; }
+      add(`(${i + 1}/${comAutos.length}) ${x.numero} – lendo os autos…`);
+      try {
+        const r = await perguntarClaude({ instrucao: promptInvestigarHonorarios(await db.records.get(x.id)), anexos: await anexosDosAutos(x.id), maxTokens: 16000 });
+        const a = await aplicarInvestigacaoHonorarios(x.id, r.texto);
+        if (a.fixado) ok++;
+        add(a.fixado ? `✓ ${x.numero}: valor fixado ${a.fixado}.` : `• ${x.numero}: não encontrado nos autos. ${a.observacao}`);
+      } catch (e) { add(`✗ ${x.numero}: ${e.message}`); }
+    }
+    window.__pararHon = false;
+    setMsg(`Investigação concluída: valor fixado encontrado em ${ok} de ${comAutos.length} processo(s) com autos guardados.`);
+    setRodando(false);
+  };
+  return (
+    <div class="hon-lote">
+      <div class="linha-botoes">
+        <button type="button" class="primario" disabled={rodando} onClick={rodar}>🔎 Investigar nos autos os {linhas.length} sem valor fixado</button>
+        {rodando && <button type="button" class="sec" onClick={() => { window.__pararHon = true; setParar(true); }} disabled={parar}>Parar depois deste</button>}
+      </div>
+      <small class="dica">Um processo por vez, com os autos guardados em cada caso (cada leitura usa a sua chave do Claude). O que já está preenchido não é sobrescrito.</small>
+      {log.length > 0 && <ul class="hon-log">{log.map((t) => <li>{t}</li>)}</ul>}
+    </div>
   );
 }

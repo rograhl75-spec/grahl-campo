@@ -124,7 +124,7 @@ function InvestigarTodos({ linhas, setMsg }) {
   const [rodando, setRodando] = useState(false);
   const [log, setLog] = useState([]);
   const [parar, setParar] = useState(false);
-  if (!temClaude()) return null;
+  if (!temClaude()) return <p class="aviso-txt">Para investigar nos autos (um processo ou todos de uma vez), configure a chave do Claude neste aparelho: <a href="#/config/claude">Configurações → Claude (API)</a>. A chave fica só no aparelho em que foi cadastrada.</p>;
   const rodar = async () => {
     setRodando(true); setLog([]); setParar(false);
     const comAutos = [], semAutos = [];

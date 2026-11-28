@@ -172,6 +172,18 @@ export const CAMPOS_HONORARIOS = [
   ['itemPrazoLaudo', 'Item do despacho sobre o prazo do laudo (ex.: "3")', 'text'],
 ];
 
+// Recebimento dos honorários periciais (perito do juízo): conferido no sistema do tribunal (eproc, Projudi, PJe)
+export const SITUACOES_HONORARIOS = ['A receber', 'Adiantamento recebido', 'Alvará / requisição expedido', 'Quitado', 'Sem honorários / dispensado'];
+export const CAMPOS_RECEBIMENTO_HON = [
+  ['honSituacao', 'Situação dos honorários (em branco = calculada pelos valores recebidos)', 'select', SITUACOES_HONORARIOS],
+  ['honAdiantRecebidoEm', 'Adiantamento recebido em', 'date'],
+  ['honAdiantRecebidoValor', 'Valor do adiantamento recebido (R$)', 'text'],
+  ['honRecebidoEm', 'Saldo (ou valor integral) recebido em', 'date'],
+  ['honRecebidoValor', 'Valor do saldo recebido (R$)', 'text'],
+  ['honConferidoEm', 'Conferido no sistema do tribunal em', 'date'],
+  ['honObs', 'Observações do recebimento (alvará, RPV, requisição, conta)', 'area'],
+];
+
 export const CAMPOS_PERFIL = [
   ['nome', 'Nome (como sai nos documentos)', 'text'],
   ['titulos', 'Formação', 'text'],

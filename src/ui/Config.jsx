@@ -12,13 +12,14 @@ import { dataBR } from '../docx/reports.js';
 import { RecordList } from './RecordList.jsx';
 import { useLive } from './hooks.js';
 import { confirmar } from './dialogo.jsx';
+import { configRecebimentos, salvarConfigRecebimentos, chamarRecebimentos, previaRecebimentos, ligarOuCriar, sincronizarRecebimentos } from '../recebimentos.js';
 import { usosDaArt, situacaoArt, linhaDoUso, relatorioUsoArt } from '../artUso.js';
 import { guardarAnexo } from '../paradigmas.js';
 import { obterAnexo } from '../sync.js';
 import { updateFields, softDelete } from '../db.js';
 import { configClaude, salvarConfigClaude, testarClaude, MODELOS_CLAUDE, ESFORCOS, OPCOES_CACHE } from '../claudeApi.js';
 
-const ABAS = [['meus-dados', 'Meus dados'], ['claude', 'Claude (API)'], ['nuvem', 'Nuvem'], ['backup', 'Backup'], ['antigo', 'App antigo'], ['equipamentos', 'Equipamentos'], ['arts', 'ARTs'], ['lixeira', 'Lixeira'], ['aparelho', 'Este aparelho']];
+const ABAS = [['meus-dados', 'Meus dados'], ['claude', 'Claude (API)'], ['nuvem', 'Nuvem'], ['backup', 'Backup'], ['antigo', 'App antigo'], ['equipamentos', 'Equipamentos'], ['arts', 'ARTs'], ['recebimentos', 'Recebimentos'], ['lixeira', 'Lixeira'], ['aparelho', 'Este aparelho']];
 
 // Validade da calibração: a data informada em "Próxima calibração" ou, na falta dela, 12 meses (prática dos laboratórios RBC)
 export function situacaoCalibracao(d) {
@@ -121,6 +122,7 @@ export function Config({ aba }) {
             </>} />
         </div></div>
       )}
+      {aba === 'recebimentos' && <Recebimentos />}
       {aba === 'lixeira' && <Lixeira />}
       {aba === 'aparelho' && <Aparelho />}
     </div>
@@ -533,5 +535,89 @@ function PainelUsoArts() {
         </div>
       ))}
     </section>
+  );
+}
+
+// Integração com o app de recebimentos: só casos extrajudiciais; valores e parcelas ficam lá
+function Recebimentos() {
+  const [cfg, setCfg] = useState(null);
+  const [msg, setMsg] = useState('');
+  const [prev, setPrev] = useState(null);
+  const [escolha, setEscolha] = useState({});
+  const [ocupado, setOcupado] = useState(false);
+  useEffect(() => { configRecebimentos().then(setCfg); }, []);
+  if (!cfg) return null;
+  const roda = async (fn) => { setOcupado(true); setMsg(''); try { await fn(); } catch (e) { setMsg(`Erro: ${e.message}`); } setOcupado(false); };
+  const salvarCfg = () => roda(async () => {
+    await salvarConfigRecebimentos({ url: cfg.url.trim(), chave: cfg.chave.trim() });
+    const r = await chamarRecebimentos('listar');
+    setCfg(await configRecebimentos());
+    setMsg(`✓ Conectado: ${r.trabalhos.length} trabalho(s) na aba Trabalhos. Agora confira a prévia abaixo.`);
+  });
+  const verPrevia = () => roda(async () => {
+    const p = await previaRecebimentos();
+    setPrev(p);
+    setEscolha(Object.fromEntries(p.itens.map((x) => [x.c.id, x.cand[0] ? x.cand[0].id : 'novo'])));
+  });
+  const aplicar = () => roda(async () => {
+    let lig = 0, cri = 0, ign = 0;
+    for (const x of prev.itens) {
+      const e = escolha[x.c.id];
+      if (e === 'depois') continue;
+      if (e === 'ignorar') { await updateFields(x.c.id, { recebIgnorar: true }); ign++; continue; }
+      await ligarOuCriar(x.c, e === 'novo' ? '' : e);
+      if (e === 'novo') cri++; else lig++;
+    }
+    setPrev(null);
+    setMsg(`✓ ${lig} caso(s) ligado(s) a trabalhos já lançados, ${cri} trabalho(s) criado(s), ${ign} caso(s) que não vão para o app de recebimentos.`);
+  });
+  const sincronizar = () => roda(async () => {
+    const r = await sincronizarRecebimentos();
+    setMsg(r ? `✓ ${r.atualizados} trabalho(s) atualizado(s), ${r.criados} criado(s)${r.pendentes ? `; ${r.pendentes} caso(s) aguardam a sua escolha na prévia` : ''}.` : 'Configure o endereço e a chave.');
+  });
+  return (
+    <div class="grade"><div class="largo">
+      <section class="bloco">
+        <h3>App de recebimentos</h3>
+        <p class="dica">Os casos <b>extrajudiciais</b> viram trabalhos na aba <b>Trabalhos</b> da planilha "Recebimentos – Sistema", e cada mudança de fase, prazo e data da vistoria atualiza o trabalho. <b>Valores, parcelas e notas</b> você define no app de recebimentos. Perícias judiciais não vão para lá (ficam no relatório de honorários), e os trabalhos do escritório Betazza também não (já entram pela aba Betazza).</p>
+        <label class="campo"><span class="rotulo">Endereço da implantação da "Integração Campo" (termina em /exec)</span>
+          <input value={cfg.url} onInput={(e) => setCfg({ ...cfg, url: e.currentTarget.value })} placeholder="https://script.google.com/macros/s/…/exec" /></label>
+        <label class="campo"><span class="rotulo">Chave (mostrada ao rodar configurarChave no Apps Script)</span>
+          <input type="password" value={cfg.chave} onInput={(e) => setCfg({ ...cfg, chave: e.currentTarget.value })} autocomplete="off" /></label>
+        <div class="linha-botoes">
+          <button type="button" class="primario" disabled={ocupado} onClick={salvarCfg}>Salvar e testar</button>
+          <button type="button" class="sec" disabled={ocupado || !cfg.url} onClick={verPrevia}>Prévia dos casos extrajudiciais</button>
+          <button type="button" class="sec" disabled={ocupado || !cfg.url} onClick={sincronizar}>Sincronizar agora</button>
+        </div>
+        {cfg.desde && <p class="dica">Casos extrajudiciais cadastrados a partir de {cfg.desde.split('-').reverse().join('/')} vão sozinhos, ao abrir o app (se já houver trabalho do mesmo cliente, ficam para a sua escolha na prévia). Os anteriores só pela prévia.</p>}
+        {msg && <p class={msg.startsWith('Erro') ? 'alerta-txt' : 'ok-msg'}>{msg}</p>}
+      </section>
+      {prev && (
+        <section class="bloco">
+          <h3>Prévia – nada é gravado até você aplicar</h3>
+          <p class="dica">{prev.ligados} caso(s) já ligado(s). Para cada caso abaixo, escolha: ligar a um trabalho já lançado (não cria outro), criar um trabalho novo, deixar para depois ou não enviar.</p>
+          {!prev.itens.length && <p class="vazio">Todos os casos extrajudiciais já estão ligados.</p>}
+          <div class="tabela-rolagem"><table class="tabela-simples">
+            <thead><tr><th>Caso</th><th>Vai como</th><th>O que fazer</th></tr></thead>
+            <tbody>{prev.itens.map((x) => (
+              <tr>
+                <td><b>{x.c.data.autorNome || x.c.data.contratante || 'Caso sem nome'}</b><br /><small class="suave">{x.c.data.fase || 'A preparar'}</small></td>
+                <td>{x.dados.cliente} · {x.dados.servico}<br /><small class="suave">etapa {x.dados.etapa}{x.dados.prazo ? ` · prazo ${x.dados.prazo.split('-').reverse().join('/')}` : ''}</small></td>
+                <td><select value={escolha[x.c.id]} onChange={(e) => setEscolha({ ...escolha, [x.c.id]: e.currentTarget.value })}>
+                  {x.cand.map((t) => <option value={t.id}>Ligar a {t.id} – {t.cliente} · {t.servico} ({t.etapa})</option>)}
+                  {prev.trabalhos.filter((t) => !x.cand.some((k) => k.id === t.id)).length > 0 && <optgroup label="Outro trabalho já lançado">
+                    {prev.trabalhos.filter((t) => !x.cand.some((k) => k.id === t.id)).map((t) => <option value={t.id}>{t.id} – {t.cliente} · {t.servico}</option>)}
+                  </optgroup>}
+                  <option value="novo">Criar trabalho novo</option>
+                  <option value="depois">Deixar para depois</option>
+                  <option value="ignorar">Não enviar este caso</option>
+                </select></td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+          {prev.itens.length > 0 && <div class="linha-botoes"><button type="button" class="primario" disabled={ocupado} onClick={aplicar}>Aplicar as escolhas</button></div>}
+        </section>
+      )}
+    </div></div>
   );
 }

@@ -1,3 +1,4 @@
+import { enquanto } from './ocupado.js';
 // ======================================================================
 // Integração direta com a API do Claude (Anthropic), sem copiar e colar.
 //
@@ -195,7 +196,8 @@ export function economiaDoCache(modelo, uso) {
 
 // Pergunta ao Claude com a instrução do app e os anexos. Devolve { texto, uso, custo, modelo }.
 // onEtapa(texto) informa o andamento (envio dos arquivos, caracteres recebidos).
-export async function perguntarClaude({ instrucao, anexos = [], web = false, maxTokens = 64000, onEtapa, simples = false } = {}) {
+export function perguntarClaude(opts = {}) { return enquanto(() => perguntarClaudeAgora(opts)); }
+async function perguntarClaudeAgora({ instrucao, anexos = [], web = false, maxTokens = 64000, onEtapa, simples = false } = {}) {
   const cfgBase = configClaude();
   // simples: true (esforço baixo) ou 'medio' (leitura de números, que pede mais atenção)
   const cfg = simples ? { ...cfgBase, modelo: MODELO_SIMPLES.id, esforco: simples === 'medio' ? 'medium' : 'low' } : cfgBase;

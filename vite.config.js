@@ -8,11 +8,14 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   plugins: [
     preact(),
+    // version.json: o app consulta para mostrar o número da versão nova antes de atualizar
+    { name: 'versao', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: pkg.version }) }); } },
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['logo-sm.png', 'favicon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'modelos/*.docx'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,docx,odttf,svg,woff2,json}'],
+        globIgnores: ['version.json'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: 'index.html',
       },

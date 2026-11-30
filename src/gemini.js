@@ -1,3 +1,4 @@
+import { enquanto } from './ocupado.js';
 // ======================================================================
 // Transcrição de áudio com o Gemini (Google), direto do aparelho, com a chave de API do usuário
 // (Google AI Studio), guardada só neste aparelho (localStorage). A conta de API é separada da assinatura
@@ -91,7 +92,8 @@ REGRAS
 - Ao final, sob o título "PONTOS-CHAVE", liste em itens curtos as informações técnicas ditas (empresas e períodos, funções, atividades, máquinas, veículos, agentes, EPI, jornada, testemunhas), sem interpretar.`;
 
 // transcreve um áudio (Blob); devolve o texto
-export async function transcreverAudio(blob, { nome = 'gravacao.mp3', onEtapa } = {}) {
+export function transcreverAudio(blob, opts = {}) { return enquanto(() => transcreverAgora(blob, opts)); }
+async function transcreverAgora(blob, { nome = 'gravacao.mp3', onEtapa } = {}) {
   const cfg = configGemini();
   if (!cfg.chave) throw new Error('Configure a chave do Gemini em Configurações → Gemini (transcrição).');
   let modelo = cfg.modelo;

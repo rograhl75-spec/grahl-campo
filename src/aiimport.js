@@ -6,6 +6,7 @@ import { resumoMedicao, excluirTomCalibracao } from './medicoes.js';
 import { dataIso } from './migrate.js';
 import { citacaoDe } from './paradigmas.js';
 import { profissaoDoCaso, referenciaProfissao } from './data/profissoes.js';
+import { textoSimilares } from './postosBase.js';
 import { textoNotasParaClaude } from './basesUsuario.js';
 import { REGRAS_FDS, FORMATO_PRODUTO, produtoParaDados, aplicarFds } from './fds.js';
 import { normalizarIdentFoto } from './fotosIA.js';
@@ -935,6 +936,8 @@ export async function textoDoCaso(caseId) {
   }
   if (fotos.length) { L.push('\n## Fotos registradas'); fotos.forEach((f, i) => L.push(`- Foto ${i + 1}: ${f.data.legenda || '(sem legenda)'}${f.data.postoId ? ` – posto ${nomePosto.get(f.data.postoId) || ''}` : ''}${f.data.identificacao ? ` – identificação (${f.data.identSituacao === 'Conferido' ? 'conferida' : 'a conferir'}): ${f.data.identificacao}` : ''}`)); }
 
+  const sim = await textoSimilares(c, periodos);
+  if (sim) L.push(sim);
   return { c, texto: L.join('\n') };
 }
 

@@ -34,6 +34,7 @@ import { BotoesFoto, Miniaturas, Fotos } from './Fotos.jsx';
 import { Icone } from './Icone.jsx';
 import { FaltaColetar, lerRoteiro } from './FaltaColetar.jsx';
 import { roteiroEmTexto } from '../roteiroCampo.js';
+import { similaresDoCaso, vincularSimilar, desvincularSimilar } from '../postosBase.js';
 import { pedirRevisao, retomarRevisaoPendente, itensDaRevisao, marcarItemRevisao } from '../revisaoCampo.js';
 import { temClaude } from '../claudeApi.js';
 import { confirmar, avisar } from './dialogo.jsx';
@@ -131,6 +132,7 @@ export function Campo({ rec }) {
       {online ? <EntrevistaOnline rec={rec} iniciar={iniciar} /> : <AnotacoesDiligencia rec={rec} />}
       {!online && <BotaoModoOnline rec={rec} />}
       {(entrevista || online) && <EntrevistaVinculos rec={rec} />}
+      <EmpresaSimilar rec={rec} />
 
       <Diligencia rec={rec} iniciar={iniciar} pegarGps={pegarGps} gpsMsg={gpsMsg} />
 
@@ -857,6 +859,49 @@ function RevisaoDaColeta({ rec }) {
         </details>
       )}
     </section>
+  );
+}
+
+// Empresa similar (base técnica): posto medido de outro laudo usado como paradigma de um vínculo (empresa fechada)
+function EmpresaSimilar({ rec }) {
+  const pers = useLive(async () => (await db.records.where('[caseId+kind]').equals([rec.id, 'periodo']).toArray()).filter((r) => !r.deleted)
+    .sort((a, b) => String(a.data.inicio || '').localeCompare(String(b.data.inicio || ''))), [rec.id], []);
+  const base = useLive(async () => (await db.records.where('kind').equals('postoMedido').toArray()).filter((r) => !r.deleted && r.data.situacao !== 'NÃO USAR'), [], []);
+  const [busca, setBusca] = useState('');
+  const [vinc, setVinc] = useState('');
+  const naoMot = pers.filter((r) => !ehVinculoMotorista(r));
+  if (!naoMot.length) return null;
+  const ligados = similaresDoCaso(rec.data);
+  const porId = new Map(base.map((r) => [r.id, r]));
+  const br = (iso) => String(iso || '').split('-').reverse().join('/');
+  const nomeV = (id) => { const r = pers.find((p) => p.id === id); return r ? `${r.data.empresa || 'vínculo'} (${br(r.data.inicio)} a ${br(r.data.fim) || 'atual'})` : 'todo o caso'; };
+  const termos = busca.toLowerCase().split(/\s+/).filter(Boolean);
+  const achados = termos.length ? base.filter((r) => { const t = `${r.data.funcao} ${r.data.ramo} ${r.data.local} ${r.data.descricao}`.toLowerCase(); return termos.every((x) => t.includes(x)); }).slice(0, 12) : [];
+  const ligar = async (id) => { await vincularSimilar(rec, id, vinc || naoMot[0].id); avisarAlteracao(); setBusca(''); };
+  return (
+    <details class="bloco largo recolhido" open={ligados.length > 0}>
+      <summary><b>Empresa similar (base técnica)</b> <span class="contador">{ligados.length}</span> <small class="dica">empresa fechada: posto medido de outro laudo como paradigma</small></summary>
+      {ligados.map((x) => { const r = porId.get(x.id); return (
+        <div class="linha-arquivo" key={`${x.id}-${x.vinculo}`}>
+          <span><b>{r ? r.data.funcao : '(posto removido da base)'}</b>{r?.data.local ? ` – ${r.data.local}` : ''}<br /><small>paradigma de: {nomeV(x.vinculo)}{r?.data.ruido ? ` · ruído: ${r.data.ruido.slice(0, 80)}` : ''}</small></span>
+          <button type="button" class="mini perigo" onClick={async () => { await desvincularSimilar(rec, x.id, x.vinculo); avisarAlteracao(); }}>✕</button>
+        </div>
+      ); })}
+      <div class="linha2">
+        <label class="campo"><span class="rotulo">Vínculo</span>
+          <select value={vinc || naoMot[0].id} onChange={(e) => setVinc(e.currentTarget.value)}>{naoMot.map((r) => <option value={r.id}>{nomeV(r.id)}</option>)}</select></label>
+        <label class="campo"><span class="rotulo">Buscar na base (função, ramo, empresa)</span>
+          <input value={busca} onInput={(e) => setBusca(e.currentTarget.value)} placeholder={base.length ? 'ex.: pneu, reciclagem, prensa' : 'base vazia: inclua laudos em Bases técnicas → Postos de trabalho'} /></label>
+      </div>
+      {achados.map((r) => (
+        <div class="linha-arquivo" key={r.id}>
+          <span><b>{r.data.funcao}</b> – {r.data.local}{r.data.dataMedicao ? ` (${r.data.dataMedicao})` : ''}<br /><small>{[r.data.ruido, r.data.outros].filter(Boolean).join(' · ').slice(0, 140)}</small></span>
+          <button type="button" class="mini" onClick={() => ligar(r.id)}>＋ Usar</button>
+        </div>
+      ))}
+      {termos.length > 0 && !achados.length && <small class="dica">Nenhum posto encontrado.</small>}
+      <small class="dica">Os postos escolhidos vão para a instrução do Claude como paradigma do vínculo (similaridade), com o processo, as fontes e os resultados.</small>
+    </details>
   );
 }
 

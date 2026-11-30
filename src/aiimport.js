@@ -168,7 +168,7 @@ Responda SOMENTE com um bloco JSON válido, sem texto antes ou depois, neste for
 {
   "andamento": {"fase": "Laudo / parecer em elaboração", "dataDiligencia": "", "horaDiligencia": ""},
   "diligencia": {"vistoriaData": "", "vistoriaInicio": "HH:MM", "vistoriaFim": "HH:MM", "vistoriaLocal": "", "vistoriaEndereco": "", "vistoriaPresentes": "nome – função – quem representa, um por linha", "vistoriaIntimacao": "", "vistoriaCondicoes": "", "vistoriaNotas": ""},
-  "periodos": [{"empresa": "igual à lista", "inicio": "igual à lista", "fim": "igual à lista", "atividades": "", "tipoTransporte": "", "jornadaSemanal": "", "noturnoPernoite": "", "cargaDescarga": "", "vias": "", "riscoAcidente": "", "cabine": "", "pausas": "", "pressao": "", "fisiologicas": "", "veiculoMarca": "", "veiculoModelo": "", "veiculoAno": "", "carregaDescarrega": "Não | Carregava | Descarregava | Carregava e descarregava", "cambio": "", "segundoMotorista": "Não | Sim", "lavagemManutencao": "", "tanqueSuplementar": "", "inflamaveis": ""}],
+  "periodos": [{"empresa": "igual à lista", "inicio": "igual à lista", "fim": "igual à lista", "cargo": "", "funcao": "", "local": "", "agentes": "", "notas": "", "veiculoTipo": "", "grupoVeiculo": "", "carroceria": "", "tipoCarga": "", "conducaoH": "", "conducaoBase": "", "veiculoDepois": "", "soPenosidadeDesde": "", "abastecimento": "", "acidenteVinculo": "", "assaltoVinculo": "", "atividades": "", "tipoTransporte": "", "jornadaSemanal": "", "noturnoPernoite": "", "cargaDescarga": "", "vias": "", "riscoAcidente": "", "cabine": "", "pausas": "", "pressao": "", "fisiologicas": "", "veiculoMarca": "", "veiculoModelo": "", "veiculoAno": "", "carregaDescarrega": "Não | Carregava | Descarregava | Carregava e descarregava", "cambio": "", "segundoMotorista": "Não | Sim", "lavagemManutencao": "", "tanqueSuplementar": "", "inflamaveis": ""}],
   "quesitos": [{"origem": "", "numero": "", "texto": "", "resposta": ""}],
   "postos": [{"nome": "", "descricao": "", "placa": "placa do veículo avaliado, se houver", "veiculoAvaliado": "marca, modelo, ano e fonte (CRLV), se houver", "infoTrabalhador": "", "infoEmpresa": "", "agentes": "", "fontes": "", "viaPeriodicidade": "", "jornada": "", "epc": "", "epi": "",
     "medicoes": [{"agente": "Ruído | Calor (IBUTG) | Vibração de corpo inteiro (VCI) | Vibração de mãos e braços (VMB) | Agente químico | Outro", "dataMedicao": "", "horaInicio": "", "horaFim": "", "equipamento": "", "relatorio": "",
@@ -376,7 +376,8 @@ export function lerJsonIA(texto) {
     periodos: lista(obj.periodos).map((x) => limparPeriodo({ empresa: s(x.empresa), cnpj: s(x.cnpj), inicio: dataIso(s(x.inicio)) || s(x.inicio), fim: /^(atual|em aberto|ativo)/i.test(s(x.fim)) ? '' : dataIso(s(x.fim)) || s(x.fim), ...(/^(atual|em aberto|ativo)/i.test(s(x.fim)) ? { fimAberto: true } : {}), cargo: s(x.cargo), funcao: s(x.funcao), notas: s(x.notas), setor: s(x.setor), atividades: s(x.atividades), agentes: s(x.agentes), fonte: s(x.fonte), categoriaSegurado: categoriaOk(x.categoriaSegurado), local: s(x.local), cbo: s(x.cbo), profissiografia: s(x.profissiografia), afastamentos: s(x.afastamentos),
       // correção de datas de um vínculo já cadastrado: "corrigir" traz o início e o fim que estão no app
       ...(x.corrigir && typeof x.corrigir === 'object' && s(x.corrigir.inicio) ? { corrigir: { inicio: dataIso(s(x.corrigir.inicio)) || s(x.corrigir.inicio), fim: dataIso(s(x.corrigir.fim)) || s(x.corrigir.fim) } } : {}),
-      ...Object.fromEntries(['tipoTransporte', 'jornadaSemanal', 'noturnoPernoite', 'cargaDescarga', 'vias', 'riscoAcidente', 'cabine', 'pausas', 'pressao', 'fisiologicas', 'grupoVeiculo', 'veiculoTipo', 'veiculoMarca', 'veiculoModelo', 'veiculoAno', 'conducaoH', 'conducaoBase', 'carroceria', 'tipoCarga', 'carregaDescarrega', 'abastecimento', 'acidenteVinculo', 'assaltoVinculo', 'cambio', 'segundoMotorista', 'lavagemManutencao', 'tanqueSuplementar', 'inflamaveis'].map((k) => [k, s(x[k])]).filter(([, val]) => val)) })),
+      ...Object.fromEntries(['tipoTransporte', 'jornadaSemanal', 'noturnoPernoite', 'cargaDescarga', 'vias', 'riscoAcidente', 'cabine', 'pausas', 'pressao', 'fisiologicas', 'grupoVeiculo', 'veiculoTipo', 'veiculoMarca', 'veiculoModelo', 'veiculoAno', 'conducaoH', 'conducaoBase', 'carroceria', 'tipoCarga', 'carregaDescarrega', 'abastecimento', 'acidenteVinculo', 'assaltoVinculo', 'cambio', 'segundoMotorista', 'lavagemManutencao', 'tanqueSuplementar', 'inflamaveis', 'veiculoDepois'].map((k) => [k, s(x[k])]).filter(([, val]) => val)),
+      ...(s(x.soPenosidadeDesde) ? { soPenosidadeDesde: dataIso(s(x.soPenosidadeDesde)) || s(x.soPenosidadeDesde) } : {}) })),
     documentos: lista(obj.documentos).map((x) => ({ tipo: s(x.tipo), identificacao: s(x.identificacao), analise: s(x.analise) })),
     // legendas das fotos já anexadas ao caso, pelo número (ordem das fotos no app)
     fotos: lista(obj.fotos).map((x) => ({ numero: parseInt(s(x.numero), 10), legenda: s(x.legenda), ...normalizarIdentFoto(x) })).filter((x) => x.numero > 0 && (x.legenda || x.identificacao)),
@@ -458,10 +459,18 @@ export async function aplicarIA(caseId, dados, { substituir = false, criarPeriod
         if (Object.keys(novos).length) { await updateFields(alvo.id, novos); cont.periodosCorrigidos = (cont.periodosCorrigidos || 0) + 1; }
         continue;
       }
+      // mesma empresa com início até 60 dias diferente (data lida de outro jeito na entrevista ou na CTPS): é o mesmo vínculo
+      const perto = () => {
+        if (lista !== 'periodos' || !item.inicio || !/^\d{4}-\d{2}-\d{2}$/.test(item.inicio)) return undefined;
+        const e = normTxt(item.empresa).slice(0, 12);
+        const xs = existentes.filter((r) => e && normTxt(r.data.empresa).slice(0, 12) === e && /^\d{4}-\d{2}-\d{2}$/.test(r.data.inicio || '')
+          && Math.abs(new Date(r.data.inicio) - new Date(item.inicio)) <= 60 * 86400000);
+        return xs.length === 1 ? xs[0] : undefined;
+      };
       const ja = vistos.get(chave(item)) || (lista === 'periodos' && item.inicio
-        ? porDatas.get(`${item.inicio}|${item.fim || ''}`) || porInicio.get(`${normTxt(item.empresa).slice(0, 30)}|${item.inicio}`) : undefined)
+        ? porDatas.get(`${item.inicio}|${item.fim || ''}`) || porInicio.get(`${normTxt(item.empresa).slice(0, 30)}|${item.inicio}`) || perto() : undefined)
         || (lista === 'agentesAvaliados' && base(item.nome) ? porNome.get(base(item.nome)) : undefined);
-      if (!ja && lista === 'periodos' && !criarPeriodos) continue;
+      if (!ja && lista === 'periodos' && !criarPeriodos) { (cont.naoReconhecidos ||= []).push(`${item.empresa || 'vínculo'} (${item.inicio || '?'} a ${item.fim || 'atual'})`); continue; }
       if (!ja && (chavesExcluidas.has(chave(item)) || (lista === 'periodos' && item.inicio
         && (datasExcluidas.has(`${item.inicio}|${item.fim || ''}`) || datasExcluidas.has(`${normTxt(item.empresa).slice(0, 30)}|${item.inicio}`))))) { cont.ignorados = (cont.ignorados || 0) + 1; continue; }
       if (lista === 'agentesAvaliados' && item.excluir) { if (ja) { await softDelete(ja.id); cont.excluidos = (cont.excluidos || 0) + 1; } continue; }
@@ -475,7 +484,7 @@ export async function aplicarIA(caseId, dados, { substituir = false, criarPeriod
         if (lista === 'agentesAvaliados' && ja.data.nome !== item.nome && !item.novoNome) delete novos.nome;
         // vínculo em aberto ("fim": "atual"): com "substituir", limpa a data de fim antiga
         if (item.fimAberto && substituir && String(ja.data.fim || '').trim()) novos.fim = '';
-        if (Object.keys(novos).length) await updateFields(ja.id, novos);
+        if (Object.keys(novos).length) { await updateFields(ja.id, novos); if (lista === 'periodos') cont.periodosAtualizados = (cont.periodosAtualizados || 0) + 1; }
         continue;
       }
       delete item.fimAberto; delete item.tipoPadrao; if (item.novoNome) { item.nome = item.novoNome; delete item.novoNome; }
@@ -940,6 +949,9 @@ export async function textoDoCaso(caseId) {
   }
   if (fotos.length) { L.push('\n## Fotos registradas'); fotos.forEach((f, i) => L.push(`- Foto ${i + 1}: ${f.data.legenda || '(sem legenda)'}${f.data.postoId ? ` – posto ${nomePosto.get(f.data.postoId) || ''}` : ''}${f.data.identificacao ? ` – identificação (${f.data.identSituacao === 'Conferido' ? 'conferida' : 'a conferir'}): ${f.data.identificacao}` : ''}`)); }
 
+  // transcrições das gravações (entrevista online, áudios de WhatsApp), para a revisão e a redação
+  const audios = (await caseChildren(caseId, 'anexo')).filter((a) => a.data.descricao === 'audio-vistoria' && String(a.data.transcricao || '').trim());
+  if (audios.length) { L.push('\n## Transcrições das gravações'); for (const a of audios) L.push(`### ${a.data.nome || 'gravação'}\n${String(a.data.transcricao).slice(0, 60000)}`); }
   const sim = await textoSimilares(c, periodos);
   if (sim) L.push(sim);
   return { c, texto: L.join('\n') };

@@ -85,7 +85,7 @@ export const INSTRUCAO_TRANSCRICAO = `Transcreva na íntegra esta gravação de 
 
 REGRAS
 - Transcrição literal e completa, sem resumir; corrija só a pontuação.
-- Identifique quem fala no início de cada fala: "Perito:", "Segurado:" (ou o nome, se for dito), "Outro:".
+- Identifique quem fala no início de cada fala: "Perito:", "Segurado:", "Outro:" (sem negrito).
 - Marque o tempo aproximado a cada troca de assunto, no formato [mm:ss].
 - Nomes de empresas, cidades, máquinas, veículos, produtos e datas: escreva como foram ditos; se ficar em dúvida, marque [?].
 - Trecho inaudível: [inaudível].
@@ -93,7 +93,7 @@ REGRAS
 
 // transcreve um áudio (Blob); devolve o texto
 export function transcreverAudio(blob, opts = {}) { return enquanto(() => transcreverAgora(blob, opts)); }
-async function transcreverAgora(blob, { nome = 'gravacao.mp3', onEtapa } = {}) {
+async function transcreverAgora(blob, { nome = 'gravacao.mp3', onEtapa, perito = '', segurado = '' } = {}) {
   const cfg = configGemini();
   if (!cfg.chave) throw new Error('Configure a chave do Gemini em Configurações → Gemini (transcrição).');
   let modelo = cfg.modelo;
@@ -105,7 +105,7 @@ async function transcreverAgora(blob, { nome = 'gravacao.mp3', onEtapa } = {}) {
   onEtapa?.(`Transcrevendo com o ${modelo}… (uma entrevista de 20 min leva 1 a 3 min)`);
   const r = await pedir(`${BASE}/v1beta/models/${modelo}:generateContent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [parte, { text: INSTRUCAO_TRANSCRICAO }] }], generationConfig: { temperature: 0, maxOutputTokens: 65536 } }),
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [parte, { text: INSTRUCAO_TRANSCRICAO + `\n\nQUEM FALA: o perito${perito ? ` (${perito})` : ''} conduz a entrevista e faz as perguntas; o segurado${segurado ? ` (${segurado})` : ''} responde sobre o próprio trabalho. Identifique cada fala pelo conteúdo: pergunta ou orientação = Perito; relato do trabalho = Segurado. Não rotule todas as falas com o mesmo nome. Se for só um áudio do segurado (ex.: mensagem de WhatsApp), todas as falas são do Segurado.` }] }], generationConfig: { temperature: 0, maxOutputTokens: 65536 } }),
   });
   const j = await r.json();
   const texto = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();

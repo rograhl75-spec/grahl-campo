@@ -84,4 +84,16 @@ describe('revisão da coleta em campo pelo Claude', () => {
     expect(p).toContain('Segurado Teste');
     expect(p).toContain('não redija o laudo');
   });
+  it('vistoria já feita: não pede nada "antes de sair do local", respeita as decisões e lê as anotações de campo', async () => {
+    const { promptRevisaoCampo } = await import('../src/aiimport.js');
+    await caso('cr2', { tipoAtuacao: 'Extrajudicial', autorNome: 'Segurado Dois', dataDiligencia: '2026-01-10' });
+    await filho('nt1', 'anexo', 'cr2', { descricao: 'notas', nome: 'anotacoes.txt' });
+    await db.blobs.put({ id: 'nt1', blob: new Blob(['DECISÕES DO PERITO: fim em 25/11/2019; SEED não entra.'], { type: 'text/plain' }), mime: 'text/plain' });
+    const p = await promptRevisaoCampo('cr2', []);
+    expect(p).toContain('Obter ainda');
+    expect(p).not.toContain('Coletar agora (antes de sair do local)');
+    expect(p).toContain('DECISÕES DO PERITO são definitivas');
+    expect(p).toContain('fim em 25/11/2019; SEED não entra');
+    expect(p).toContain('No máximo 12 itens');
+  });
 });

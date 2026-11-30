@@ -37,6 +37,7 @@ export function BotaoClaudeDireto({ instrucao, anexos, permitirArquivos = false,
     return <p class="dica">Para enviar direto ao Claude, sem copiar e colar, configure a chave de API em <a href="#/config">Configurações → Claude (API)</a>.</p>;
   }
   const enviar = async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { setErro('Sem internet: o envio ao Claude precisa de conexão. Tente de novo quando a internet voltar (o que você anexou ou colou continua aqui).'); return; }
     setOcupado(true); setErro(''); setMsg(''); setEtapa('Preparando…');
     try {
       const texto = typeof instrucao === 'function' ? await instrucao() : instrucao;
@@ -49,7 +50,7 @@ export function BotaoClaudeDireto({ instrucao, anexos, permitirArquivos = false,
       setMsg(`✓ Resposta do ${modelo} recebida – ${Math.round((r.uso.entrada + r.uso.gravado + r.uso.lido) / 1000)} mil tokens de entrada e ${Math.round(r.uso.saida / 1000)} mil de saída, cerca de ${brl(r.custo)}.${lidoTxt}${r.cortada ? ' A resposta atingiu o limite de tamanho e pode estar incompleta.' : ''}${r.avisos?.length ? ` Atenção: ${r.avisos.join(' ')}` : ''}${extra ? ` ${extra}` : ''}`);
       setArquivos([]);
     } catch (e) {
-      setEtapa(''); setErro(e.message || String(e));
+      setEtapa(''); setErro(/Failed to fetch|NetworkError|dynamically imported module/i.test(String(e.message || e)) ? 'A conexão caiu durante o envio. Confira a internet e tente de novo.' : (e.message || String(e)));
     } finally { setOcupado(false); }
   };
   return (

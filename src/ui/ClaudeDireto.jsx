@@ -17,7 +17,7 @@ export async function anexosDosAutos(caseId) {
   for (const r of regs) {
     let blob;
     try { blob = await obterAnexo(r.id); } catch (e) {
-      if (/object-not-found|não está neste aparelho/i.test(String(e.code || '') + String(e.message || ''))) { faltando.push(r.data.nome || 'autos.pdf'); continue; }
+      if (/object-not-found|não está neste aparelho|não chegou à nuvem|só no aparelho em que foi anexado/i.test(String(e.code || '') + String(e.message || ''))) { faltando.push(r.data.nome || 'autos.pdf'); continue; }
       throw e;
     }
     out.push({ blob, nome: r.data.nome || 'autos.pdf', mime: 'application/pdf', chave: `autos:${r.id}:${blob.size}` });

@@ -181,8 +181,13 @@ export function EquipamentosCaso({ rec, titulo = 'Equipamentos a levar / utiliza
 }
 
 function ArquivoDoProcesso({ rec }) {
-  const lista = useLive(async () => (await db.records.where('[caseId+kind]').equals([rec.id, 'anexo']).toArray())
-    .filter((r) => !r.deleted && r.data.descricao === 'autos').sort((a, b) => a.createdAt - b.createdAt), [rec.id], []);
+  const lista = useLive(async () => {
+    const rs = (await db.records.where('[caseId+kind]').equals([rec.id, 'anexo']).toArray())
+      .filter((r) => !r.deleted && r.data.descricao === 'autos').sort((a, b) => a.createdAt - b.createdAt);
+    // arquivo grande guardado só no aparelho em que foi anexado: diz se está ou não neste
+    for (const r of rs) if (r.data.soLocal) r.aqui = !!(await db.blobs.get(r.id));
+    return rs;
+  }, [rec.id], []);
   const [msg, setMsg] = useState('');
   const anexar = async (e) => {
     const arqs = [...e.currentTarget.files];
@@ -202,7 +207,7 @@ function ArquivoDoProcesso({ rec }) {
       <p class="dica">Guarde aqui o PDF completo dos autos (pode ser mais de um arquivo). Ele fica no caso, para abrir no tablet ou no PC e anexar no Claude.</p>
       {lista.map((r) => (
         <div class="linha-arquivo">
-          <span><Icone nome="doc" /> {r.data.nome} <small>({mb(r.data.tamanho || 0)}{r.data.soLocal ? ' · só neste aparelho' : ''})</small></span>
+          <span><Icone nome="doc" /> {r.data.nome} <small>({mb(r.data.tamanho || 0)}{r.data.soLocal ? (r.aqui ? ' · só neste aparelho' : ' · está só no aparelho em que foi anexado – anexe de novo aqui para usar') : ''})</small></span>
           <span><button type="button" class="mini" onClick={() => abrir(r)}>Abrir</button> <button type="button" class="mini perigo" onClick={() => remover(r)}>✕</button></span>
         </div>
       ))}

@@ -3,6 +3,7 @@
 // quadros e figuras numerados, assinatura). O Claude devolve o texto em Markdown com as convenções de
 // CONVENCOES_CLAUDE; o app monta o documento, sem o perito ter de formatar no Word.
 // ======================================================================
+import { conferirTexto } from '../conferenciaTexto.js';
 import { Doc, carregar, finalizar, capaTecnica, blocoAssinatura, partes, enderecamentoTexto, linhasProcesso, figurasDoCaso, apendicesDoCaso, anexosDoCaso, textoIntegram, inserirAnexos, inserirApendices, dataPorExtenso } from './base.js';
 import { datasDasVistorias, reuEhInss } from '../schema.js';
 import { semRevisao, largurasAuto } from './ooxml.js';
@@ -180,7 +181,9 @@ export function markdownParaDoc(md, d, { marcas = {}, semQuebra = false } = {}) 
 }
 
 // Word completo: capa no padrão (com os dados do caso), sumário, listas, corpo do Claude e assinatura
-export async function documentoDoClaude(caseId, md) {
+export async function documentoDoClaude(caseId, mdOriginal) {
+  // conferência automática: citações não usadas e lembretes esquecidos ficam em amarelo
+  const { md, achados: conferencia } = conferirTexto(mdOriginal);
   const dados = await carregar(caseId);
   const { c, perfil } = dados;
   const pt = partes(c);
@@ -231,7 +234,7 @@ export async function documentoDoClaude(caseId, md) {
   for (const a of anexos.filter((x) => x.fds)) { d.h1('', `Anexo ${a.letra} – ${a.titulo}`); fichasFds(d, dados, { primeiraSemQuebra: true }); }
   inserirApendices(d, apendices, dados);
   const r = await finalizar(d, { titulo: titulo || 'Documento técnico', arquivo: (titulo || 'Documento').replace(/[^\wÀ-ú]+/g, '_').slice(0, 40), c });
-  return { ...r, faltando, falhasApendice: (falhasApendice || 0) + (falhasAnexo || 0), semRelatorios, semRelatoriosLgpd, nFotos: lista.length, nApendices: apendices.length, nAnexos: anexos.length };
+  return { ...r, conferencia, faltando, falhasApendice: (falhasApendice || 0) + (falhasAnexo || 0), semRelatorios, semRelatoriosLgpd, nFotos: lista.length, nApendices: apendices.length, nAnexos: anexos.length };
 }
 
 const MARCA_PPP = '%%ASSINATURA_EMITENTE_PPP%%';
@@ -266,7 +269,8 @@ export const temConteudo = (md) => limpa(md).length > 40;
 
 // Petição redigida pelo Claude → Word no padrão das petições do app: endereçamento ao Juízo, linhas do processo,
 // corpo (o texto do Claude), "Nestes termos, pede deferimento" e assinatura. Sem capa e sem sumário.
-export async function peticaoDoClaude(caseId, md) {
+export async function peticaoDoClaude(caseId, mdOriginal) {
+  const { md, achados: conferencia } = conferirTexto(mdOriginal);
   const dados = await carregar(caseId);
   const { c } = dados;
   const d = new Doc();
@@ -275,5 +279,6 @@ export async function peticaoDoClaude(caseId, md) {
   const { fecho } = await import('./modelos.js');
   fecho(d, dados, c.papel === 'Perito do Juízo' ? 'Perito Judicial' : null);
   const nome = (titulo || 'Peticao').replace(/^peti[çc][ãa]o\s*(de|do|da)?\s*/i, '');
-  return finalizar(d, { titulo: titulo || 'Petição', arquivo: `Peticao_${nome.replace(/[^\wÀ-ú]+/g, '_').slice(0, 40) || 'avulsa'}`, c });
+  const r = await finalizar(d, { titulo: titulo || 'Petição', arquivo: `Peticao_${nome.replace(/[^\wÀ-ú]+/g, '_').slice(0, 40) || 'avulsa'}`, c });
+  return { ...r, conferencia };
 }

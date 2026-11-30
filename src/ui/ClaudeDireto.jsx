@@ -4,6 +4,7 @@
 import { useState } from 'preact/hooks';
 import { db } from '../db.js';
 import { obterAnexo } from '../sync.js';
+import { confirmar } from './dialogo.jsx';
 import { perguntarClaude, temClaude, configClaude, MODELOS_CLAUDE, MODELO_SIMPLES } from '../claudeApi.js';
 
 // PDFs dos autos guardados na etapa 1. Autos (item A)
@@ -17,12 +18,15 @@ export async function anexosDosAutos(caseId) {
   for (const r of regs) {
     let blob;
     try { blob = await obterAnexo(r.id); } catch (e) {
-      if (/object-not-found|não está neste aparelho|não chegou à nuvem|só no aparelho em que foi anexado/i.test(String(e.code || '') + String(e.message || ''))) { faltando.push(r.data.nome || 'autos.pdf'); continue; }
+      if (/object-not-found|não está neste aparelho|não chegou à nuvem|só no aparelho em que foi anexado/i.test(String(e.code || '') + String(e.message || ''))) { faltando.push({ nome: r.data.nome || 'autos.pdf', tamanho: r.data.tamanho }); continue; }
       throw e;
     }
     out.push({ blob, nome: r.data.nome || 'autos.pdf', mime: 'application/pdf', chave: `autos:${r.id}:${blob.size}` });
   }
-  if (faltando.length) out.faltando = faltando;
+  // registro antigo do mesmo arquivo (anexado de novo neste aparelho): já foi enviado pela cópia nova, sem aviso
+  const enviados = new Set(regs.filter((r) => out.some((o) => o.chave.startsWith(`autos:${r.id}:`))).map((r) => `${r.data.nome}|${r.data.tamanho}`));
+  const falta = faltando.filter((f) => !enviados.has(`${f.nome}|${f.tamanho}`)).map((f) => f.nome);
+  if (falta.length) out.faltando = falta;
   return out;
 }
 
@@ -54,7 +58,7 @@ export function BotaoClaudeDireto({ instrucao, anexos, permitirArquivos = false,
       const dosAutos = (anexos && await anexos()) || [];
       const faltaTxt = dosAutos.faltando?.length ? ` Atenção: ${dosAutos.faltando.length === 1 ? 'o PDF' : 'os PDFs'} ${dosAutos.faltando.map((n) => `"${n}"`).join(', ')} dos autos não ${dosAutos.faltando.length === 1 ? 'está' : 'estão'} na nuvem nem neste aparelho e não ${dosAutos.faltando.length === 1 ? 'foi enviado' : 'foram enviados'}. Em Autos (etapa 1), exclua o registro e anexe o PDF de novo, ou abra o caso no aparelho em que ele foi anexado para concluir o envio.` : '';
       const lista = [...dosAutos, ...arquivos.map((f) => ({ blob: f, nome: f.name, mime: f.type }))];
-      const r = await perguntarClaude({ instrucao: texto, anexos: lista, web, maxTokens, onEtapa: setEtapa, simples });
+      const r = await perguntarClaude({ instrucao: texto, anexos: lista, web, maxTokens, onEtapa: setEtapa, simples, confirmarCusto: (m) => confirmar(m, { ok: 'Enviar', cancelar: 'Cancelar' }) });
       setEtapa('');
       const extra = await onResposta(r.texto, r);
       const modelo = ([...MODELOS_CLAUDE, MODELO_SIMPLES].find((m) => String(r.modelo || '').startsWith(m.id)) || MODELOS_CLAUDE.find((m) => m.id === configClaude().modelo) || {}).nome?.replace(/\s*\(.*$/, '') || r.modelo;

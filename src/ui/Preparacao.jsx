@@ -16,7 +16,7 @@ import { familiaDoGrupo, tipoDoGrupo, CAMPOS_VEICULO_COPIAVEIS } from '../schema
 import { CAMPOS_PENOSIDADE } from '../docx/penosidade.js';
 import { ResultadoBusca } from './Paradigmas.jsx';
 import { updateFields, softDelete } from '../db.js';
-import { guardarAnexo, LIMITE_NUVEM } from '../paradigmas.js';
+import { guardarAnexoSemRepetir, LIMITE_NUVEM } from '../paradigmas.js';
 import { obterAnexo } from '../sync.js';
 import { Icone } from './Icone.jsx';
 import { confirmar } from './dialogo.jsx';
@@ -192,9 +192,12 @@ function ArquivoDoProcesso({ rec }) {
   const anexar = async (e) => {
     const arqs = [...e.currentTarget.files];
     e.currentTarget.value = '';
-    for (const f of arqs) await guardarAnexo(f, 'autos', rec.id);
+    const sit = [];
+    for (const f of arqs) sit.push(await guardarAnexoSemRepetir(f, 'autos', rec.id));
     avisarAlteracao();
-    setMsg(arqs.some((f) => f.size > LIMITE_NUVEM) ? 'Arquivo com mais de 39 MB: fica guardado só neste aparelho (não vai para a nuvem).' : '');
+    const mesmo = sit.filter((x) => x.situacao === 'mesmo').length, rest = sit.filter((x) => x.situacao === 'restaurado').length;
+    setMsg([mesmo && `${mesmo} arquivo(s) já estava(m) anexado(s) – nada repetido.`, rest && `${rest} arquivo(s) já registrado(s) no caso foi(ram) guardado(s) neste aparelho, sem criar registro novo.`,
+      arqs.some((f) => f.size > LIMITE_NUVEM) && 'Arquivo com mais de 39 MB: fica guardado só neste aparelho (não vai para a nuvem).'].filter(Boolean).join(' '));
   };
   const abrir = async (r) => {
     try { const b = await obterAnexo(r.id); window.open(URL.createObjectURL(b), '_blank'); } catch (err) { setMsg(err.message); }

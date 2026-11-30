@@ -301,7 +301,7 @@ const CAMPOS_CASO = {
   partes: ['autorNome', 'autorCpf', 'autorNascimento', 'reuNome', 'reuCnpj'],
   sintese: ['funcoes', 'atividadesAlegadas', 'agentesAlegados', 'pedidos', 'defesa', 'preliminares', 'analiseEpi', 'roteiro', 'observacoes'],
   acidente: CAMPOS_ACIDENTE.map(([k]) => k),
-  ppp: [...CAMPOS_PPP.map(([k]) => k), 'art'],
+  ppp: [...CAMPOS_PPP.map(([k]) => k), 'art', 'modalidade'],
 };
 
 const DATAS_CASO = new Set(['dataAjuizamento', 'autorNascimento', 'prazoLaudo', 'prazoManifestacao', 'prazoEsclarecimentos', 'acidenteData']);

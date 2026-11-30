@@ -120,7 +120,8 @@ export async function pendenciasDoCaso(caseId) {
     itens.push({ id: 'intimacao', grupo: 'Diligência', rec: caseId, campo: 'vistoriaIntimacao', tipo: 'texto', valor: '',
       titulo: 'Comunicação da data às partes e aos assistentes (art. 474 do CPC)', explicacao: 'Ex.: intimação do evento 52, de 10/10/2026.' });
   }
-  if (c.vistoriaData && !String(c.vistoriaPresentes || '').trim()) {
+  const semVistoriaLocal = /^(Remota|Entrevista presencial|Documental)/.test(String(c.modalidade || '')) || (ehParecerTecnico(c) && !/^Presencial/.test(String(c.modalidade || '')));
+  if (c.vistoriaData && !semVistoriaLocal && !String(c.vistoriaPresentes || '').trim()) {
     itens.push({ id: 'presentes', grupo: 'Diligência', rec: caseId, campo: 'vistoriaPresentes', tipo: 'texto', valor: '',
       titulo: 'Pessoas presentes na vistoria', explicacao: 'Uma por linha: nome – função – quem representa.' });
   }

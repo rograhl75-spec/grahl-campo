@@ -21,7 +21,7 @@ import { evidenciasDaDiligencia, aplicarEvidencias } from '../fotosLaudo.js';
 import { TF, Campos, CamposCompactos, salvar } from './fields.jsx';
 import { useLive } from './hooks.js';
 import { EquipamentosCaso, VeiculoDoPeriodo, ParadigmasDosVinculos } from './Preparacao.jsx';
-import { remota } from '../schema.js';
+import { remota, ehAcidente, CAMPOS_ACIDENTE } from '../schema.js';
 import { ehParecerTecnico, chaveVistoria, qtdVistorias, vistoriasDoCaso, CAMPOS_VISTORIA, DESC_AUDIO, reuEhInss, ITENS_ACOMPANHAMENTO } from '../schema.js';
 import { dataBR } from '../docx/reports.js';
 import { guardarAnexo, LIMITE_NUVEM } from '../paradigmas.js';
@@ -100,7 +100,7 @@ export function Campo({ rec }) {
   // entrevista online: oferecida nos trabalhos extrajudiciais (no judicial, a perícia é presencial)
   const extra = rec.data.tipoAtuacao === 'Extrajudicial';
   // assistente técnico e parecer por entrevista: postos e medições ficam recolhidos (não são o centro do trabalho)
-  const secundario = at || entrevista;
+  const secundario = at || (entrevista && remota(rec.data)) || ehParecerTecnico(rec.data);
   const blocoPostos = (
     <>
       {!postos.length && <p class="vazio">Cadastre cada posto, setor ou função avaliada. Medições e fotos ficam vinculadas a ele.</p>}
@@ -155,6 +155,13 @@ export function Campo({ rec }) {
       ) : (
         <>
           <Diligencia rec={rec} iniciar={iniciar} pegarGps={pegarGps} gpsMsg={gpsMsg} />
+          {ehAcidente(rec.data) && (
+            <section class="bloco largo">
+              <h3>Acidente – reconstituição no local</h3>
+              <p class="dica">Preencha no local, com o acidentado, a empresa e as testemunhas. A extração dos autos pode ter trazido parte destes dados.</p>
+              <CamposCompactos rec={rec} campos={CAMPOS_ACIDENTE} sempre={['acidenteData', 'acidenteLocal', 'acidenteAtividade', 'acidenteMaquina', 'acidenteRelato', 'acidenteRelatoEmpresa']} />
+            </section>
+          )}
           {at && <AcompanhamentoPerito rec={rec} />}
           {(entrevista || motorista) && <EntrevistaVinculos rec={rec} />}
           {secundario ? (
@@ -492,7 +499,7 @@ function Diligencia({ rec, iniciar, pegarGps, gpsMsg, soEntrevista = false }) {
         <div class="com-botao"><TF rec={rec} k={k('Fim')} label="Término" type="time" />
           <button type="button" class="mini" onClick={() => salvar(rec.id, k('Fim'), agoraHM())}>Agora</button></div>
       </div>
-      {c[k('Data')] && <EncerrarVistoria rec={rec} k={k} />}
+      {c[k('Data')] === hojeIso() && !c[k('Fim')] && <EncerrarVistoria rec={rec} k={k} />}
       {!soEntrevista && <><div class="linha2">
         <TF rec={rec} k={k('Local')} label={n > 1 ? 'Local (empresa / unidade) – em branco = o da 1ª vistoria' : 'Local (empresa / unidade)'} />
         <TF rec={rec} k={k('Endereco')} label="Endereço" />
@@ -1021,7 +1028,7 @@ function EntrevistaOnline({ rec, iniciar }) {
         {c.entrevistaOnline === 'sim' && <button type="button" class="sec mini" onClick={sair}>Sair do modo online</button>}
       </div>
       <ol class="passos-online">
-        <li><b>Antes:</b> {c.vistoriaData ? `iniciada em ${c.vistoriaData.split('-').reverse().join('/')} às ${c.vistoriaInicio || '?'}.` : <button type="button" class="mini" onClick={comecar}>▶ Registrar data e hora de início</button>}
+        <li><b>Antes:</b> {c.vistoriaData ? `iniciada em ${c.vistoriaData.split('-').reverse().join('/')}${c.vistoriaInicio ? ` às ${c.vistoriaInicio}` : ''}.` : <button type="button" class="mini" onClick={comecar}>▶ Registrar data e hora de início</button>}
           <div class="com-botao"><TF rec={rec} k="entrevistaLink" label="Link do Meet ou número do WhatsApp" />
             <button type="button" class="mini" disabled={!link} onClick={abrir}>Abrir</button></div>
           <small class="dica">No Meet: Atividades → ligue "Tomar notas com o Gemini" e a Transcrição. Avise o segurado de que a conversa será transcrita.</small>

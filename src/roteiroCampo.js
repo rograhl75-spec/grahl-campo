@@ -9,7 +9,7 @@
 // ======================================================================
 import { profissaoDoCaso } from './data/profissoes.js';
 import { ehVinculoMotorista } from './docx/penosidade.js';
-import { ehParecerTecnico, remota, chaveVistoria, qtdVistorias } from './schema.js';
+import { ehParecerTecnico, remota, chaveVistoria, qtdVistorias, ehAcidente } from './schema.js';
 import { suspeitaTomCalibracao } from './medicoes.js';
 
 const v = (x) => (x === undefined || x === null ? '' : String(x).trim());
@@ -20,6 +20,7 @@ const RE_QUIM = /qu[íi]mic|solvente|tinta|thinner|graxa|[óo]leo|hidrocarbon|be
 
 // tipo do caso para o roteiro
 export function tipoDoRoteiro(c = {}) {
+  if (ehAcidente(c)) return 'acidente';
   if (/Assistente técnico/i.test(v(c.papel))) return 'assistente';
   if (ehParecerTecnico(c)) return 'parecer';
   if (v(c.tipoAtuacao) === 'Extrajudicial') return 'ltcat';
@@ -114,8 +115,22 @@ export function roteiroDoCaso({ c = {}, periodos = [], postos = [], medicoes = [
       add('Quesitos', 'quesitos', sem ? `Anotar os quesitos em campo: ${sem} de ${qs.length} sem anotação` : `Quesitos anotados (${qs.length})`, !sem, { dica: 'Veja "Quesitos à mão", abaixo.' });
     }
   }
-  if (tipo === 'ltcat') {
+  if (tipo === 'ltcat' && !ehAcidente(c)) {
     add('Documentos do cliente', 'doc-endereco', 'Comprovante do endereço de cada local por época (alvará, licença, IPTU, contrato)', anexos.some((a) => a.data.descricao === 'anexoDoc'), { dica: 'Fotografe ou anexe; vira anexo do laudo.' });
+  }
+
+  // ---------- acidente do trabalho: reconstituição no local ----------
+  if (tipo === 'acidente') {
+    const G2 = 'Acidente – reconstituição';
+    add(G2, 'ac-data', 'Data, horário e local / setor do acidente', v(c.acidenteData) && v(c.acidenteLocal));
+    add(G2, 'ac-atividade', 'Atividade em execução no momento do acidente', v(c.acidenteAtividade));
+    add(G2, 'ac-maquina', 'Máquina, equipamento ou estrutura envolvida (marca, modelo, ano) e as proteções existentes', v(c.acidenteMaquina));
+    add(G2, 'ac-relato', 'Dinâmica pela versão do acidentado', v(c.acidenteRelato));
+    add(G2, 'ac-empresa', 'Dinâmica pela versão da empresa e das testemunhas', v(c.acidenteRelatoEmpresa));
+    add(G2, 'ac-cat', 'CAT, boletim de ocorrência e análise do acidente pela empresa', v(c.acidenteCat));
+    add(G2, 'ac-alteracoes', 'Alterações no local ou na máquina depois do acidente', v(c.acidenteAlteracoes));
+    add(G2, 'ac-treino', 'Treinamentos, procedimentos, sinalização e EPI da atividade (documentos e fotos)', false, { auto: false });
+    add(G2, 'ac-fotos', 'Fotos da máquina, das proteções e do local', fts.length >= 3);
   }
 
   // ---------- 5. profissão ----------

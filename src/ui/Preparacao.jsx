@@ -2,7 +2,7 @@ import { ehVinculoMotorista } from '../docx/penosidade.js';
 import { horasDia, fmtHoras } from '../calc.js';
 import { useState } from 'preact/hooks';
 import { db } from '../db.js';
-import { CAMPOS_SINTESE, CAMPOS_PERIODO, CAMPOS_DOC, CAMPOS_EPI, CAMPOS_ENTREVISTA_MOTORISTA, CAMPOS_AGENTE_AVALIADO, contextoLegal } from '../schema.js';
+import { CAMPOS_SINTESE, ROTULOS_SINTESE_EXTRA, CAMPOS_PERIODO, CAMPOS_DOC, CAMPOS_EPI, CAMPOS_ENTREVISTA_MOTORISTA, CAMPOS_AGENTE_AVALIADO, contextoLegal } from '../schema.js';
 import { BotaoClaudeDireto, anexosDosAutos, ModoManual } from './ClaudeDireto.jsx';
 import { SITUACOES, situacaoDoCaso, montarPrompt, lerJsonIA, aplicarIA, limparDuplicados } from '../aiimport.js';
 import { avisarAlteracao } from '../sync.js';
@@ -98,7 +98,10 @@ function CarregarProfissao({ rec }) {
 
 const RE_MOTORISTA = /motorista|caminh|carreteir|cobrador|ônibus|onibus|truck|carreta|bitrem|rodotrem|condutor|operador de (trator|escavadeira|retroescavadeira|p[áa] carregadeira|motoniveladora|empilhadeira|guindaste|rolo compactador|colheitadeira|m[áa]quinas? pesadas?)/i;
 export function Preparacao({ rec, dadosDoCaso = null }) {
-  const sintese = CAMPOS_SINTESE.filter(([k]) => k !== 'roteiro' && k !== 'analiseEpi');
+  // extrajudicial: sem autos, inicial nem contestação – rótulos próprios e sem a tese da defesa (salvo se já preenchida)
+  const extraJ = rec.data.tipoAtuacao === 'Extrajudicial';
+  const sintese = CAMPOS_SINTESE.filter(([k]) => k !== 'roteiro' && k !== 'analiseEpi' && !(extraJ && k === 'defesa' && !String(rec.data.defesa || '').trim()))
+    .map(([k, r, t]) => [k, extraJ && ROTULOS_SINTESE_EXTRA[k] ? ROTULOS_SINTESE_EXTRA[k] : r, t]);
   const vazio = !(rec.data.funcoes || '').trim() && !(rec.data.pedidos || '').trim();
   const periodos = useLive(async () => caseChildren(rec.id, 'periodo'), [rec.id], []);
   const nFds = useLive(async () => (await caseChildren(rec.id, 'fds')).length, [rec.id], 0);
@@ -114,7 +117,7 @@ export function Preparacao({ rec, dadosDoCaso = null }) {
       {dadosDoCaso}
       <Duplicados rec={rec} />
       <section class="bloco largo">
-        <h3>Síntese dos autos</h3>
+        <h3>{extraJ ? 'Síntese do caso' : 'Síntese dos autos'}</h3>
         <CamposCompactos rec={rec} campos={sintese} sempre={['funcoes', 'agentesAlegados', 'pedidos']} />
       </section>
       <RecordList kind="periodo" largo caseId={rec.id} campos={CAMPOS_PERIODO} titulo="Contratos / períodos" novo="Adicionar período"
@@ -508,7 +511,7 @@ export function ParadigmasDosVinculos({ rec }) {
         : 'O app pesquisa no banco cada vínculo (tabela de similares, família do grupo do veículo e tipo). Vínculos sem paradigma recebem uma ficha para você pesquisar nos seus laudos. No documento, um vínculo ainda sem paradigma usa o melhor candidato marcado em amarelo para conferir.'}</p>
       {/* perícia judicial com o banco liberado: a opção continua à vista, para desmarcar */}
       {peritoJudicial(rec.data) && <label class="check"><input type="checkbox" checked={!!rec.data.usarBancoParadigmas} onChange={async (e) => { await updateFields(rec.id, { usarBancoParadigmas: e.currentTarget.checked }); avisarAlteracao(); }} /> O juízo indicou o uso de medições anteriores (banco de paradigmas do signatário) – desmarque se não houve indicação</label>}
-      <MedicoesDosAutos rec={rec} />
+      {rec.data.tipoAtuacao !== 'Extrajudicial' && <MedicoesDosAutos rec={rec} />}
       {linhas && (
         <>
           <div class="tabela-rolagem"><table class="tabela">

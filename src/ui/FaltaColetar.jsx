@@ -6,7 +6,7 @@ import { avisarAlteracao } from '../sync.js';
 import { useLive } from './hooks.js';
 import { roteiroDoCaso } from '../roteiroCampo.js';
 
-const TIPO = { pericia: 'Perícia judicial', assistente: 'Assistente técnico', ltcat: 'LTCAT extrajudicial', parecer: 'Parecer por entrevista' };
+const TIPO = { acidente: 'Acidente do trabalho', pericia: 'Perícia judicial', assistente: 'Assistente técnico', ltcat: 'LTCAT extrajudicial', parecer: 'Parecer por entrevista' };
 
 export async function lerRoteiro(caseId) {
   const caso = await db.records.get(caseId);

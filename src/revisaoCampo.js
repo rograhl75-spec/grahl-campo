@@ -16,6 +16,8 @@ const rodando = new Set();
 
 // linhas da resposta: títulos das seções e itens marcáveis ("- …")
 export function itensDaRevisao(texto = '') {
+  // revisão guardada por engano como objeto (versão anterior): usa o texto dele
+  if (texto && typeof texto === 'object') texto = texto.texto || '';
   return String(texto).split('\n').map((l) => l.trim()).filter(Boolean).map((l, i) => {
     const m = l.match(/^(?:[-•*]|\[ ?\])\s+(.*)$/);
     if (m) return { i, tipo: 'item', t: m[1].replace(/\*\*/g, '') };
@@ -44,7 +46,9 @@ export async function revisarColeta(caseId, motivo = 'pedido do perito') {
   try {
     const roteiro = await lerRoteiro(caseId);
     const instrucao = await promptRevisaoCampo(caseId, await pendenciasDoCaso(caseId).catch(() => []), roteiro ? roteiroEmTexto(roteiro) : '');
-    const texto = await perguntarClaude({ instrucao, anexos: await anexosDosAutos(caseId), maxTokens: 16000 });
+    const r = await perguntarClaude({ instrucao, anexos: await anexosDosAutos(caseId), maxTokens: 16000 });
+    const texto = typeof r === 'string' ? r : String(r?.texto || '');
+    if (!texto.trim()) throw new Error('o Claude não devolveu texto');
     await updateFields(caseId, { revisaoCampo: { texto, em: new Date().toISOString(), motivo, feitos: {} }, revisaoCampoRodando: '' });
   } catch (e) {
     // falhou (rede, limite): fica pendente para a próxima conexão

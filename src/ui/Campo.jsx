@@ -481,11 +481,11 @@ function Diligencia({ rec, iniciar, pegarGps, gpsMsg, soEntrevista = false }) {
           const v = lista.find((x) => x.n === i) || { data: c[chaveVistoria(i, 'Data')], inicio: c[chaveVistoria(i, 'Inicio')] };
           return (
             <button type="button" role="tab" aria-selected={i === n} class={`aba-vistoria ${i === n ? 'ativa' : ''}`} onClick={() => setSel(i)}>
-              <b>{i}ª vistoria</b><small>{resumo(v) || 'sem data'}</small>
+              <b>{i}ª {soEntrevista ? 'entrevista' : 'vistoria'}</b><small>{resumo(v) || (i === 1 && c.dataDiligencia ? `agendada: ${c.dataDiligencia.split('-').reverse().join('/')}${c.horaDiligencia ? ` ${c.horaDiligencia}` : ''}` : 'sem data')}</small>
             </button>
           );
         })}
-        <button type="button" class="aba-vistoria nova" onClick={novaVistoria}>＋ Nova vistoria<small>2ª diligência, continuação</small></button>
+        <button type="button" class="aba-vistoria nova" onClick={novaVistoria}>＋ {soEntrevista ? 'Nova entrevista' : 'Nova vistoria'}<small>{soEntrevista ? 'retorno com o segurado' : '2ª diligência, continuação'}</small></button>
       </div>
       <div class="vistoria-corpo" key={`vistoria-${n}`}>
       {n > 1 && (

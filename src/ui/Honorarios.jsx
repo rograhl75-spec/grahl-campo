@@ -60,26 +60,26 @@ export function Honorarios() {
           <section class="bloco hon-grupo" key={k}>
             <h3><span class={`sistema ${cls}`}>{rot}</span> {l.length} processo(s) <span class="suave">· a receber {reais(sub)}</span></h3>
             <div class="tabela-rolagem">
-              <table class="tabela-simples hon-tabela">
+              <table class="tabela-simples hon-tabela hon-cartoes">
                 <thead><tr><th>Processo</th><th>Partes / juízo</th><th>Laudo</th><th class="num">Fixado</th><th class="num">Recebido</th><th class="num">A receber</th><th>Situação</th><th class="num">Dias</th><th>Conferido</th></tr></thead>
                 <tbody>{l.map((x) => (<>
                   <tr key={x.id}>
-                    <td><a href={`#/caso/${encodeURIComponent(x.id)}/cadastro`} class="mono">{x.numero}</a>{x.tribunal && <small class="suave"> {x.tribunal}</small>}</td>
-                    <td>{x.partes}{x.juizo && <><br /><small class="suave">{x.juizo}</small></>}</td>
-                    <td>{x.entrega ? dataBR(x.entrega) : <span class="suave">—</span>}</td>
-                    <td class="num">{x.fixadoOrigem === 'despacho' ? reais(x.fixado) : (
+                    <td data-l="Processo"><a href={`#/caso/${encodeURIComponent(x.id)}/cadastro`} class="mono">{x.numero}</a>{x.tribunal && <small class="suave"> {x.tribunal}</small>}</td>
+                    <td data-l="Partes / juízo">{x.partes}{x.juizo && <><br /><small class="suave">{x.juizo}</small></>}</td>
+                    <td data-l="Laudo">{x.entrega ? dataBR(x.entrega) : <span class="suave">—</span>}</td>
+                    <td data-l="Fixado" class="num">{x.fixadoOrigem === 'despacho' ? reais(x.fixado) : (
                       <span class="hon-informar">
-                        <button type="button" class="mini primario" onClick={() => setInvestigar(investigar && investigar.id === x.id ? null : x)}>🔎 {investigar && investigar.id === x.id ? 'fechar' : 'investigar nos autos'}</button>
+                        {temClaude() && <button type="button" class="mini primario" onClick={() => setInvestigar(investigar && investigar.id === x.id ? null : x)}>🔎 {investigar && investigar.id === x.id ? 'fechar' : 'investigar nos autos'}</button>}
                         <input inputMode="decimal" placeholder="ou digite" title="Valor fixado no despacho – grava no caso"
                           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                           onBlur={async (e) => { const v = e.currentTarget.value.trim(); if (!v) return; await updateFields(x.id, { honorariosFixados: v }); avisarAlteracao(); setMsg(`✓ Valor fixado gravado no caso ${x.numero}.`); }} />
                       </span>)}
                       {x.adiantamento ? <><br /><small class="suave">adiant. {reais(x.adiantamento)}</small></> : null}</td>
-                    <td class="num">{reais(x.recebido)}</td>
-                    <td class="num"><b>{reais(x.saldo)}</b></td>
-                    <td><span class={`hon-sit ${CLS_SIT[x.situacao] || ''}`}>{x.situacao}</span></td>
-                    <td class={`num ${x.dias > 180 ? 'alerta-txt' : x.dias > 90 ? 'aviso-txt' : ''}`}>{x.dias ?? (x.futuraDiligencia ? <small class="suave">diligência {dataBR(x.futuraDiligencia)}</small> : '—')}</td>
-                    <td>{x.conferidoEm ? dataBR(x.conferidoEm) : <span class="suave">—</span>}</td>
+                    <td data-l="Recebido" class="num">{reais(x.recebido)}</td>
+                    <td data-l="A receber" class="num"><b>{reais(x.saldo)}</b></td>
+                    <td data-l="Situação"><span class={`hon-sit ${CLS_SIT[x.situacao] || ''}`}>{x.situacao}</span></td>
+                    <td data-l="Dias" class={`num ${x.dias > 180 ? 'alerta-txt' : x.dias > 90 ? 'aviso-txt' : ''}`}>{x.dias ?? (x.futuraDiligencia ? <small class="suave">diligência {dataBR(x.futuraDiligencia)}</small> : '—')}</td>
+                    <td data-l="Conferido">{x.conferidoEm ? dataBR(x.conferidoEm) : <span class="suave">—</span>}</td>
                   </tr>
                   {investigar && investigar.id === x.id && (
                     <tr key={`${x.id}-inv`}><td colSpan={9}><InvestigarAutos x={x} fechar={() => setInvestigar(null)} setMsg={setMsg} /></td></tr>

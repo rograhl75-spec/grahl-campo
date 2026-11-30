@@ -649,6 +649,11 @@ ${objetivo}
 REGRAS
 - Se houver despacho ou decisão que motive a petição (anexado ou nos autos), identifique-o logo no primeiro parágrafo (evento, data e página) e atenda exatamente ao que foi determinado, item por item, no prazo indicado.
 - Base factual: somente os dados do caso, os autos e os anexos. O que faltar, marque [[pendência: o que falta]]. Não invente datas, eventos, valores nem jurisprudência.
+- Petição curta e objetiva (em regra, 1 a 2 páginas): trate só do que a manifestação da parte ou o despacho pede ao perito. Resposta a manifestação de parte: ciência do que foi informado, posição do perito sobre cada pedido que lhe diga respeito, providências que dependem do Juízo – e nada mais.
+- Não antecipe o laudo: nada de fontes previstas por quesito, metodologia detalhada, cronograma de etapas, subperíodos, divergências de datas ou conclusões técnicas. Quesitos novos: registre o recebimento e que serão respondidos no laudo (salvo deliberação do Juízo sobre a admissão).
+- Não reproduza a petição da parte: cite-a pelo movimento. Sem quadros nem figuras, salvo se o despacho exigir. Não crie pedidos alheios ao que foi tratado (habilitação no sistema, prazos do laudo etc.), a menos que eu peça.
+- Pendência [[...]] só para dado que falta e impede a afirmação; não marque conferências de rotina.
+- Honorários em ação previdenciária na Justiça Federal ou na competência delegada: não há adiantamento; o pagamento é requisitado ao final pelo sistema AJG.
 - Fundamente nos artigos do CPC pertinentes (ex.: 157, 465, 466, 473, 474, 476, 477, 95) e na norma técnica quando couber, sem juridiquês e sem adjetivos.
 - Estrutura: primeiro parágrafo de apresentação ("${perfil.nome || '[[nome]]'}, ${quem} em epígrafe, vem, respeitosamente, à presença de Vossa Excelência, ..."); seções numeradas com "# 1. Título"; pedidos finais em alíneas a), b), c).
 - NÃO escreva endereçamento, número do processo, "Nestes termos, pede deferimento", local, data nem assinatura: o app acrescenta no timbrado.

@@ -104,7 +104,8 @@ export function nomesSemRevisao(md) {
 }
 
 // Converte o Markdown do Claude e devolve { titulo, subtitulo }; o corpo vai para d
-export function markdownParaDoc(md, d, { marcas = {} } = {}) {
+// semQuebra: títulos de 1º nível sem nova página (petições: corpo contínuo)
+export function markdownParaDoc(md, d, { marcas = {}, semQuebra = false } = {}) {
   const L = String(md || '').replace(/\r\n?/g, '\n').split('\n');
   let titulo = '', subtitulo = '';
   let par = [];
@@ -124,7 +125,7 @@ export function markdownParaDoc(md, d, { marcas = {} } = {}) {
       const txt = m[2].replace(/\*\*/g, '').trim();
       const nm = txt.match(/^((?:\d+\.)*\d+)\.?\s+(.+)$/);
       const [num, tit] = nm ? [nm[1], nm[2]] : ['', txt];
-      if (nivel === 1) d.h1(num, tit); else if (nivel === 2) d.h2(num, tit); else d.h3(num, tit);
+      if (nivel === 1) d.h1(num, tit, semQuebra ? { novaPagina: false } : undefined); else if (nivel === 2) d.h2(num, tit); else d.h3(num, tit);
       continue;
     }
     if ((m = t.match(/^quadro\s*(?:\d+)?\s*[:–-]\s*(.+)$/i))) {
@@ -270,7 +271,7 @@ export async function peticaoDoClaude(caseId, md) {
   const { c } = dados;
   const d = new Doc();
   d.enderecamento(enderecamentoTexto(c), linhasProcesso(c));
-  const { titulo } = markdownParaDoc(String(md || '').replace(/^\s*(nestes termos|termos em que)[\s\S]*$/im, ''), d);
+  const { titulo } = markdownParaDoc(String(md || '').replace(/^\s*(nestes termos|termos em que)[\s\S]*$/im, ''), d, { semQuebra: true });
   const { fecho } = await import('./modelos.js');
   fecho(d, dados, c.papel === 'Perito do Juízo' ? 'Perito Judicial' : null);
   const nome = (titulo || 'Peticao').replace(/^peti[çc][ãa]o\s*(de|do|da)?\s*/i, '');

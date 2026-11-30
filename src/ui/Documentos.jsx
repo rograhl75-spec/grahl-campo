@@ -15,6 +15,7 @@ import { exportarParaClaude, lerJsonIA, aplicarIA, promptPeticaoLivre, promptAud
 import { BotaoClaudeDireto, anexosDosAutos, ModoManual } from './ClaudeDireto.jsx';
 import { temClaude } from '../claudeApi.js';
 import { documentoDoClaude, peticaoDoClaude, temConteudo } from '../docx/claudeDoc.js';
+import { avisoConferencia } from '../conferenciaTexto.js';
 import { incluirVeiculoNaBase, incluirPostoNaBase, promptProfissao, lerJsonProfissao, salvarProfissao, RE_MOTORISTA } from '../basesUsuario.js';
 import { importarWordDoLaudo } from '../docx/importarWord.js';
 import { ultimaRedacao, guardarRedacao, desfazerRedacao, promptAplicarCorrecoes, lerTrocas, aplicarTrocas, redacoesDoCaso, restaurarVersao, guardarAuditoria, lerAuditoria, slugDoc, guardarWordFinal, wordsFinais, wordFinalDesatualizado } from '../redacao.js';
@@ -275,6 +276,7 @@ function PeticoesGuardadas({ rec }) {
 function PeticaoLivre({ rec }) {
   const [md, setMd] = useState('');
   const [msg, setMsg] = useState('');
+  const [semAutos, setSemAutos] = useState(false);
   const gerarDoTexto = async (t, origem = 'Claude') => {
     const r = await peticaoDoClaude(rec.id, t);
     baixarArquivo(r.blob, r.nome);
@@ -282,7 +284,7 @@ function PeticaoLivre({ rec }) {
     // texto guardado por petição (pelo assunto do título): revisar e corrigir depois sem redigir de novo
     const tit = (String(t).match(/^\s*t[íi]tulo:\s*(.+)$/im) || [])[1]?.replace(/\*\*/g, '').trim() || r.nome.replace(/\.docx$/i, '');
     await guardarRedacao(rec.id, t, { origem, doc: `peticao:${slugDoc(tit)}`, titulo: tit });
-    return r.nome;
+    return `${r.nome} gerado e baixado.${avisoConferencia(r.conferencia)}`;
   };
   const copiar = async () => {
     gravarTudoAgora();
@@ -294,16 +296,17 @@ function PeticaoLivre({ rec }) {
     <div class="doc-embutido">
       <p class="dica">Para o que não tem modelo: resposta a despacho, manifestação, juntada de documentos, pedido de dilação, de diligência complementar, de esclarecimentos à empresa… O Claude lê os autos guardados e o despacho que você anexar, e redige a petição; o Word sai no seu timbrado, com endereçamento, processo, fecho e assinatura.</p>
       <TF rec={rec} k="peticaoLivrePedido" label="O que a petição precisa pedir ou informar (em branco: o Claude atende à última determinação dirigida a você no despacho)" area rows={3} />
+      <label class="check"><input type="checkbox" checked={semAutos} onChange={(e) => setSemAutos(e.currentTarget.checked)} /> Petição simples: enviar só o despacho ou a peça que você anexar, sem os autos guardados (bem mais barato; o Claude não confere os movimentos nos autos)</label>
       <BotaoClaudeDireto rotulo="Redigir a petição com o Claude (gera o Word)" permitirArquivos rotuloArquivos="Anexar o despacho / decisão (PDF ou foto), se não estiver nos autos guardados"
         instrucao={async () => { gravarTudoAgora(); return promptPeticaoLivre(rec.id, (await db.records.get(rec.id))?.data?.peticaoLivrePedido); }}
-        anexos={() => anexosDosAutos(rec.id)}
-        onResposta={async (t) => { setMd(t); return `${await gerarDoTexto(t)} gerado e baixado. Confira as pendências em amarelo.`; }} />
+        anexos={() => (semAutos ? [] : anexosDosAutos(rec.id))}
+        onResposta={async (t) => { setMd(t); return `${await gerarDoTexto(t)} Confira as pendências em amarelo.`; }} />
       <ModoManual>
         <div class="linha-botoes"><button type="button" class="sec" onClick={copiar}>Copiar instrução (claude.ai)</button></div>
         <label class="campo campo-area"><span class="rotulo">Texto da petição redigido pelo Claude</span>
           <textarea rows={6} value={md} onInput={(e) => setMd(e.currentTarget.value)} />
         </label>
-        <div class="linha-botoes"><button type="button" class="primario" disabled={!temConteudo(md)} onClick={async () => { try { setMsg(`✓ ${await gerarDoTexto(md, 'colado do claude.ai')} gerado.`); } catch (e) { setMsg(`Erro: ${e.message}`); } }}>Gerar Word da petição</button></div>
+        <div class="linha-botoes"><button type="button" class="primario" disabled={!temConteudo(md)} onClick={async () => { try { setMsg(`✓ ${await gerarDoTexto(md, 'colado do claude.ai')}`); } catch (e) { setMsg(`Erro: ${e.message}`); } }}>Gerar Word da petição</button></div>
       </ModoManual>
       {msg && <p class="ok-msg">{msg}</p>}
     </div>
@@ -511,7 +514,7 @@ function BotaoClaude({ rec, tipo, rotulo = 'Redigir com o Claude', soDireto = fa
     await guardarRedacao(rec.id, t, { origem: 'Claude', doc: cartao?.id || tipo }); // para aplicar correções depois, sem redigir de novo
     if (cartao) await registrarGerado(rec, cartao, doc.nome, 'redigido pelo Claude');
     const r = doc;
-    return `${doc.nome} gerado no timbrado e baixado. Confira no passo seguinte o que ainda sai em amarelo.${r.faltando ? ` Atenção: ${r.faltando} foto(s) do caso não estão neste aparelho nem na nuvem e ficaram fora do Anexo I – abra o caso no aparelho em que foram tiradas, ou entre na nuvem, e gere de novo.` : ''}`;
+    return `${doc.nome} gerado no timbrado e baixado.${avisoConferencia(doc.conferencia)} Confira no passo seguinte o que ainda sai em amarelo.${r.faltando ? ` Atenção: ${r.faltando} foto(s) do caso não estão neste aparelho nem na nuvem e ficaram fora do Anexo I – abra o caso no aparelho em que foram tiradas, ou entre na nuvem, e gere de novo.` : ''}`;
   };
   return <>
     {!soCopiar && <BotaoClaudeDireto rotulo={tipo === 'respostas' ? 'Responder os quesitos com o Claude' : tipo === 'respostasPendentes' ? (rotulo || 'Refazer as respostas com pendência') : 'Redigir com o Claude (gera o Word)'}
@@ -811,7 +814,7 @@ function MontarDoClaude({ rec }) {
       baixarArquivo(r.blob, r.nome);
       await guardarRedacao(rec.id, md, { origem: 'colado do claude.ai' });
       const junto = [r.nFotos && `${r.nFotos} foto(s) no Anexo I`, r.nAnexos && `${r.nAnexos} anexo(s)`, r.nApendices && `${r.nApendices} apêndice(s)`].filter(Boolean).join(', ');
-      setMsg(`✓ ${r.nome} gerado no timbrado${junto ? `, com ${junto}` : ''}.${r.faltando ? ` Atenção: ${r.faltando} foto(s) do caso não estão neste aparelho nem na nuvem e ficaram fora do Anexo I – abra o caso no aparelho em que foram tiradas, ou entre na nuvem, e gere de novo.` : ''}${r.falhasApendice ? ` ${r.falhasApendice} arquivo(s) não puderam ser lidos – confira em Campo → Relatórios e em Configurações → Equipamentos.` : ''} Confira as pendências em amarelo.`);
+      setMsg(`✓ ${r.nome} gerado no timbrado${junto ? `, com ${junto}` : ''}.${avisoConferencia(r.conferencia)}${r.faltando ? ` Atenção: ${r.faltando} foto(s) do caso não estão neste aparelho nem na nuvem e ficaram fora do Anexo I – abra o caso no aparelho em que foram tiradas, ou entre na nuvem, e gere de novo.` : ''}${r.falhasApendice ? ` ${r.falhasApendice} arquivo(s) não puderam ser lidos – confira em Campo → Relatórios e em Configurações → Equipamentos.` : ''} Confira as pendências em amarelo.`);
     } catch (e) { setMsg(`Erro: ${e.message || e}`); } finally { setOcupado(false); }
   };
   return (

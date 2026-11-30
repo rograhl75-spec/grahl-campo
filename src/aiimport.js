@@ -4,7 +4,7 @@ import { ORIGEM_QUESITO, contextoLegal, ehSuplementar, FASE, CAMPOS_DILIGENCIA, 
   CAMPOS_PPP, CAMPOS_AGENTE_AVALIADO, RESULTADO_AGENTE, CATEGORIAS_SEGURADO, EMITENTE_PPP, MODALIDADE_AVALIACAO, DOCS_EMPRESA, AUTORIA_FOTOS } from './schema.js';
 import { resumoMedicao, excluirTomCalibracao } from './medicoes.js';
 import { dataIso } from './migrate.js';
-import { citacaoDe } from './paradigmas.js';
+import { certificadoVencido, citacaoDe } from './paradigmas.js';
 import { profissaoDoCaso, referenciaProfissao } from './data/profissoes.js';
 import { textoSimilares } from './postosBase.js';
 import { textoNotasParaClaude } from './basesUsuario.js';
@@ -832,11 +832,14 @@ export async function textoDoCaso(caseId) {
       }
     }
   }
+  // paradigma da base: o certificado só é citado se for da época da medição; senão, cita-se só o instrumento (critério do signatário)
+  const certDoParadigma = (dc, dm) => (String(dc || '').trim() && !certificadoVencido(dc, dm) ? ` cert. ${dc}` : '');
   const comPar = periodos.filter((p) => p.data.paradigmaRuido || p.data.paradigmaVibracao || p.data.veiculoModelo || p.data.soPenosidadeDesde);
   if (comPar.length) {
     const pars = new Map((await db.records.where('kind').equals('paradigma').toArray()).filter((r) => !r.deleted).map((r) => [r.data.codigo, r.data]));
     const caso = await db.records.get(caseId);
     L.push(caso?.data?.somenteMedicoesAutos ? '\n## Veículos do requerente e paradigmas (SOMENTE medições dos laudos de outros peritos juntados aos autos – prova emprestada; não cite o banco do signatário)' : '\n## Veículos do requerente e paradigmas (banco do signatário)');
+    L.push('Instrumentos dos paradigmas: cite marca, modelo e número de série; o certificado de calibração só quando estiver nesta lista. Não crie pendência sobre certificado de paradigma.');
     L.push('Normalização: NEN = Lavg + 16,61·log(T/8); aren(T) = arep·√(T/8); VDVR(T) = VDVR·(T/Tlaudo)^0,25. Até 18/11/2003 compara-se o Lavg; depois, o NEN para a jornada efetiva. Fonte extrajudicial é citada sem nome do segurado.');
     comPar.forEach((p) => {
       const x = p.data;
@@ -845,7 +848,7 @@ export async function textoDoCaso(caseId) {
       for (const [rot, cod] of [['ruído', x.paradigmaRuido], ['vibração', x.paradigmaVibracao]]) {
         if (!cod) continue;
         const q = pars.get(cod);
-        L.push(q ? `  - Paradigma de ${rot} ${cod}: ${q.marca} ${q.modelo} ${q.ano || ''} (família ${q.familia || '?'}); Lavg ${q.lavg || '–'} dB(A); arep ${q.arep || '–'}; VDVR ${q.vdvrLaudo || '–'}; jornada do laudo ${q.jornadaLaudo || '?'} h; fonte: ${citacaoDe(q) || '?'}; instrumentos: ${[q.ruidoEquip && `${q.ruidoEquip} SN ${q.ruidoSerie || '?'} cert. ${q.ruidoCertData || '?'}`, q.vibEquip && `${q.vibEquip} SN ${q.vibSerie || '?'} cert. ${q.vibCertData || '?'}`].filter(Boolean).join('; ') || '?'}`
+        L.push(q ? `  - Paradigma de ${rot} ${cod}: ${q.marca} ${q.modelo} ${q.ano || ''} (família ${q.familia || '?'}); Lavg ${q.lavg || '–'} dB(A); arep ${q.arep || '–'}; VDVR ${q.vdvrLaudo || '–'}; jornada do laudo ${q.jornadaLaudo || '?'} h; fonte: ${citacaoDe(q) || '?'}; instrumentos: ${[q.ruidoEquip && `${q.ruidoEquip} SN ${q.ruidoSerie || '?'}${certDoParadigma(q.ruidoCertData, q.dataMedicao)}`, q.vibEquip && `${q.vibEquip} SN ${q.vibSerie || '?'}${certDoParadigma(q.vibCertData, q.dataMedicao)}`].filter(Boolean).join('; ') || '?'}`
           : `  - Paradigma de ${rot} ${cod}: não encontrado no banco`);
       }
     });

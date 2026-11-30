@@ -535,7 +535,8 @@ export function largurasAuto(linhas, tam = 9) {
     const cab = Math.max(0, ...col[0].split(/[\s/]+/).map((w) => em(w) * tamCab * 20 * 1.12));
     const cor = Math.max(0, ...corpo.flatMap((t) => t.split(/\s+/)).map((w) => em(w) * tam * 20));
     mins.push(Math.min(Math.max(cab, cor) + 280, LARGURA * 0.4));
-    fixas.push(corpo.some((t) => /\d{2}\/\d{2}\/\d{4}|^\s*\d[\d.\-/]*\s*$/.test(t)));
+    // largura fixa só para coluna de datas ou códigos curtos (célula inteira curta); texto longo com uma data no meio encolhe
+    fixas.push(corpo.every((t) => t.trim().length <= 24) && corpo.some((t) => /\d{2}\/\d{2}\/\d{4}|^\s*\d[\d.\-/]*\s*$/.test(t)));
     pesos.push(Math.sqrt(Math.max(1, corpo.reduce((n, t) => n + t.length, 0) / corpo.length)));
   }
   const soma = mins.reduce((a, b) => a + b, 0);
@@ -548,6 +549,14 @@ export function largurasAuto(linhas, tam = 9) {
     const fixo = mins.reduce((n, m, i) => n + (fixas[i] ? m : 0), 0);
     const resto = soma - fixo;
     ws = fixo < LARGURA && resto > 0 ? mins.map((m, i) => (fixas[i] ? m : (m * (LARGURA - fixo)) / resto)) : mins.map((m) => (m * LARGURA) / soma);
+    // nenhuma coluna abaixo de um piso legível (cerca de 10 caracteres): o piso sai das colunas mais largas
+    const piso = Math.min(1000, LARGURA / ncol);
+    for (let k = 0; k < 4; k++) {
+      const falta = ws.reduce((n, w) => n + Math.max(0, piso - w), 0);
+      if (falta <= 0) break;
+      const largas = ws.reduce((n, w) => n + (w > piso ? w - piso : 0), 0);
+      ws = ws.map((w) => (w < piso ? piso : w - (falta * (w - piso)) / largas));
+    }
   }
   return ws.map((w) => w / LARGURA);
 }

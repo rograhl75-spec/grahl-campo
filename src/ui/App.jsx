@@ -1,3 +1,4 @@
+import { ouvirAtualizacao } from '../atualizacao.js';
 import { Honorarios } from './Honorarios.jsx';
 import { useEffect, useState } from 'preact/hooks';
 import { onSyncState, sincronizarAgora } from '../sync.js';
@@ -48,6 +49,7 @@ export function App() {
         </nav>
         <ModoCampo />
         <SyncBadge />
+        <AvisoAtualizacao />
       </header>
       <BarraGravacao />
       <main>{tela}</main>
@@ -111,4 +113,12 @@ function BarraGravacao() {
       <button type="button" onClick={async () => { await pararGravacao(); avisarAlteracao(); }}>■ Parar e salvar</button>
     </div>
   );
+}
+
+// versão nova publicada: avisa e o app recarrega sozinho quando nada estiver em andamento
+function AvisoAtualizacao() {
+  const [st, setSt] = useState({ pendente: false, versao: '' });
+  useEffect(() => ouvirAtualizacao(setSt), []);
+  if (!st.pendente) return null;
+  return <span class="aviso-atualizacao" title="O app recarrega sozinho quando não houver gravação, envio ao Claude ou campo em edição">⟳ Atualizando para a {st.versao ? `v${st.versao}` : 'versão nova'}…</span>;
 }

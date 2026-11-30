@@ -28,12 +28,13 @@ export async function chamarRecebimentos(acao, dados, cfg0) {
   return j;
 }
 
-const ehBetazza = (d) => /betazza/i.test(`${d.contratante || ''} ${d.advogado || ''} ${d.origemCaso || ''}`);
+// escritório Betazza: pelo contratante/advogado ou pela menção nas anotações do caso (ex.: "Pedido do escritório (Dr. Betazza)")
+const ehBetazza = (d) => /betazza/i.test(['contratante', 'advogado', 'origemCaso', 'observacoes', 'vistoriaNotas', 'pedidos', 'preliminares', 'agentesAlegados', 'atividadesAlegadas'].map((k) => d[k] || '').join(' '));
 export const elegivelRecebimentos = (c) => !c.deleted && c.data.tipoAtuacao === 'Extrajudicial' && !ehBetazza(c.data) && !c.data.recebIgnorar;
 
 export function servicoDoCaso(d) {
   const o = [].concat(d.objeto || []);
-  if (o.includes('LTCAT') || o.includes('PPP') || o.includes('Aposentadoria especial')) return /parecer/i.test(d.tipoTrabalho || '') ? 'Parecer' : (o.includes('LTCAT') && o.includes('PPP')) || o.includes('Aposentadoria especial') ? 'LTCAT + PPP' : o.includes('PPP') ? 'PPP' : 'LTCAT';
+  if (o.includes('LTCAT') || o.includes('PPP') || o.includes('Aposentadoria especial')) return /parecer/i.test(`${d.tipoTrabalho || ''} ${d.papel || ''}`) ? 'Parecer' : (o.includes('LTCAT') && o.includes('PPP')) || o.includes('Aposentadoria especial') ? 'LTCAT + PPP' : o.includes('PPP') ? 'PPP' : 'LTCAT';
   if (o.includes('Insalubridade') && o.includes('Periculosidade')) return 'Laudo de insalubridade e periculosidade';
   if (o.includes('Insalubridade')) return 'Laudo de insalubridade';
   if (o.includes('Periculosidade')) return 'Laudo de periculosidade';

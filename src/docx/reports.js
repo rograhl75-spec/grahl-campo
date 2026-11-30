@@ -109,7 +109,7 @@ export async function gerarPreRelatorio(caseId) {
   quadroEquipamentos(d, levar, 'Equipamentos a levar');
   if (ltcat) {
     d.h2('8.3', 'Estrutura prevista do LTCAT e campos do PPP');
-    d.texto('O LTCAT seguirá os elementos do art. 276 da IN 128/2022, com sumário e formatação ABNT, e o PPP será emitido por subperíodo, com código GFIP 04 quando houver enquadramento.');
+    d.texto('O LTCAT seguirá os elementos do art. 276 da IN 128/2022, com sumário e formatação ABNT, e o PPP será emitido por subperíodo, com o código 4 – FAE25 (Tabela 02 do eSocial) quando houver enquadramento.');
   }
   if (c.observacoes) { d.h2(ltcat ? '8.4' : '8.3', 'Observações'); d.texto(c.observacoes); }
   let nx = 8;

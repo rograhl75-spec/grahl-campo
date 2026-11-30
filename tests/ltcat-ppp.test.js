@@ -82,7 +82,7 @@ describe('LTCAT + PPP (dentista)', () => {
     expect(t).not.toContain('Redigir: categoria do segurado');
     expect(tp).toContain('PERFIL PROFISSIOGRÁFICO PREVIDENCIÁRIO');
     expect(tp).toContain('2232-08');
-    expect(tp).toContain('04 (25 anos)');
+    expect(tp).toContain('4 – FAE25 (25 anos)');
     expect(tp).toContain('Não constam deste PPP');
     expect(tp).toContain('não computado como tempo especial');
     expect(tp).not.toContain('Ácido fosfórico');

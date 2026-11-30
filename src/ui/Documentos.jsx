@@ -166,7 +166,6 @@ export function Documentos({ rec, modo = 'laudo' }) {
         <div class="bloco doc">
           <p>ZIP com todos os dados e fotos originais deste caso, para guardar no Drive ou no PC.</p>
           <button type="button" disabled={!!ocupado} onClick={backupCaso}>{ocupado === 'zip' ? 'Gerando…' : 'Exportar caso (ZIP)'}</button>
-          <button type="button" disabled={!!ocupado} onClick={duplicar}>{ocupado === 'dup' ? 'Duplicando…' : 'Duplicar para outro segurado'}</button>
         </div>
         {outros.length > 0 && (
           <section class="grupo-docs">
@@ -545,9 +544,10 @@ function RespostasClaude({ rec }) {
       <ModoManual>
         <ol class="passos">
           <li>Toque em <b>Copiar caso para responder os quesitos</b> e cole numa conversa nova no Claude, com os autos anexados.</li>
-          <li>Copie a resposta (o bloco que começa com <code>{'{'}</code>) e cole em <b>1. Autos → B</b>, no campo <b>Resposta da IA (JSON)</b>; toque em <b>Ler e mostrar prévia</b> e <b>Aplicar ao caso</b>.</li>
+          <li>Copie a resposta (o bloco que começa com <code>{'{'}</code>), cole abaixo e toque em <b>Ler e aplicar as respostas</b>.</li>
         </ol>
         <BotaoClaude rec={rec} tipo="respostas" rotulo="Copiar caso para responder os quesitos" soCopiar />
+        <ColarRespostas rec={rec} />
       </ModoManual>
     </div>
   );
@@ -1014,6 +1014,29 @@ function LaudoEntregue({ rec }) {
         {!extra && <TF rec={rec} k="laudoRefPerito" label="Evento / ID do laudo nos autos" />}
       </div>
       <div class="linha-botoes"><button type="button" class={c.laudoData ? 'sec' : 'primario'} onClick={registrar}>✓ {extra ? 'Laudo entregue' : 'Laudo protocolado'}{c.laudoData ? ' – atualizar a fase' : ''}</button></div>
+    </div>
+  );
+}
+
+// resposta do Claude (claude.ai) com as respostas dos quesitos: lida e aplicada aqui mesmo, sem sair da etapa
+function ColarRespostas({ rec }) {
+  const [txt, setTxt] = useState('');
+  const [msg, setMsg] = useState('');
+  const aplicar = async () => {
+    try {
+      const { lerJsonIA, aplicarIA } = await import('../aiimport.js');
+      const r = await aplicarIA(rec.id, lerJsonIA(txt), { substituir: false, criarPeriodos: false });
+      avisarAlteracao(); setTxt('');
+      setMsg(`✓ ${r.respostas || 0} resposta(s) gravada(s) nos quesitos. As que já estavam escritas não mudaram.`);
+    } catch (e) { setMsg(`Erro ao ler: ${e.message || e}`); }
+  };
+  return (
+    <div>
+      <label class="campo campo-area"><span class="rotulo">Resposta do Claude (JSON)</span>
+        <textarea rows={4} value={txt} onInput={(e) => setTxt(e.currentTarget.value)} placeholder='{"quesitos": [...]}' />
+      </label>
+      <div class="linha-botoes"><button type="button" disabled={!txt.trim()} onClick={aplicar}>Ler e aplicar as respostas</button></div>
+      {msg && <p class={msg.startsWith('✓') ? 'ok-msg' : 'erro-msg'}>{msg}</p>}
     </div>
   );
 }

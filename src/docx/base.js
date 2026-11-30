@@ -1176,6 +1176,14 @@ export function paradigmasUsados(dados) {
 }
 
 // ficha de um paradigma: tudo o que a base tem da medição, para o leitor conferir a origem dos valores
+// NEN da ficha sempre com q = 5: calculado do Lavg e da jornada do laudo de origem (o "NEN no laudo" cadastrado pode
+// ter vindo do Leq, q = 3); sem esses dois dados, o valor cadastrado
+export function nenFicha(x = {}) {
+  const lavg = Number(String(x.lavg ?? '').replace(',', '.')), t = Number(String(x.jornadaLaudo ?? '').replace(',', '.'));
+  const nen = String(x.lavg ?? '').trim() && t > 0 && isFinite(lavg) ? lavg + 16.61 * Math.log10(t / 8) : Number(String(x.nenLaudo ?? '').replace(',', '.'));
+  return String(x.nenLaudo ?? x.lavg ?? '').trim() && isFinite(nen) && nen > 0 ? fmt(nen, 1) : '';
+}
+
 export function fichaParadigma(d, p, dados) {
   const x = p.data;
   const n = (t) => semNotas(t);
@@ -1183,7 +1191,7 @@ export function fichaParadigma(d, p, dados) {
   const ano = /^\d{4}/.test(String(x.ano || '')) ? String(x.ano).trim() : '';
   const epoca = n(x.epocaFabricacao);
   const ruido = [num(x.lavg) && `Lavg de ${num(x.lavg)} dB(A) (dosimetria com q = 5)`, num(x.leq) && `Leq de ${num(x.leq)} dB(A) (q = 3)`,
-    num(x.nenLaudo, 1) && `NEN de ${num(x.nenLaudo, 1)} dB(A)${num(x.jornadaLaudo, 0) ? ` para a jornada de ${num(x.jornadaLaudo, 0)} h do laudo de origem` : ''}`,
+    nenFicha(x) && `NEN de ${nenFicha(x)} dB(A) (q = 5)${num(x.jornadaLaudo, 0) ? ` para a jornada de ${num(x.jornadaLaudo, 0)} h do laudo de origem` : ''}`,
     num(x.duracaoRuidoMin, 1) && `amostra de ${num(x.duracaoRuidoMin, 1)} min`].filter(Boolean);
   const vci = [num(x.arep) && `aceleração (arep) de ${num(x.arep)} m/s²`, num(x.arenLaudo) && `aren de ${num(x.arenLaudo)} m/s²`, num(x.vdvrLaudo) && `VDVR de ${num(x.vdvrLaudo)} m/s^1,75`,
     n(x.eixoDominante) && `eixo dominante ${n(x.eixoDominante)}`, n(x.tempoVibracao) && `amostra de ${n(x.tempoVibracao)}`].filter(Boolean);

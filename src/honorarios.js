@@ -5,6 +5,7 @@
 // ======================================================================
 import { db } from './db.js';
 import { dataBR, hojeLocal } from './docx/base.js';
+import { semAdiantamentoPrev } from './schema.js';
 
 const v = (x) => String(x ?? '').trim();
 // "R$ 1.234,56" → 1234.56
@@ -31,12 +32,14 @@ export function sistemaDoProcesso(numero, c = {}) {
 
 export const ehPericiaJudicial = (c) => c.data.tipoAtuacao !== 'Extrajudicial' && /Perito do Ju[íi]zo/i.test(c.data.papel || '');
 
-// adiantamento previsto: o informado ou a regra do despacho (50%; Justiça Federal/AJG: 30%)
+// adiantamento previsto: o informado ou a regra do despacho (50%); previdenciário na Justiça Federal ou na
+// competência delegada: sem adiantamento (salvo valor digitado no caso)
 function adiantamentoPrevisto(d, fixado) {
-  if (!/Adiantamento/i.test(d.honorariosForma || '')) return 0;
   const inf = valorReais(d.honorariosAdiantamento);
+  if (semAdiantamentoPrev(d)) return isFinite(inf) ? inf : 0;
+  if (!/Adiantamento/i.test(d.honorariosForma || '')) return 0;
   if (isFinite(inf)) return inf;
-  return isFinite(fixado) ? fixado * (/Federal/i.test(d.justica || '') ? 0.3 : 0.5) : NaN;
+  return isFinite(fixado) ? fixado * 0.5 : NaN;
 }
 
 export function linhaHonorarios(c) {
@@ -116,7 +119,7 @@ export function promptInvestigarHonorarios(c) {
   const d = c.data;
   return `Sou o PERITO DO JUÍZO no processo ${d.numero || ''} (${[d.autorNome, d.reuNome].filter(Boolean).join(' × ')}; ${d.juizo || ''}). Leia os autos anexados com atenção e localize TUDO sobre os MEUS honorários periciais:
 - a decisão que nomeou o perito e fixou os honorários (valor exato em R$, item do despacho, evento/movimento e folha, data); se houve majoração, complementação ou nova fixação depois, vale a ÚLTIMA, e informe também as anteriores na observação;
-- a forma de pagamento (adiantamento e saldo, só ao final, pela parte sucumbente, pela Justiça Federal/AJG – Res. CJF 305/2014), o valor do adiantamento e quem deposita;
+- a forma de pagamento (adiantamento e saldo, só ao final, pela parte sucumbente, pela Justiça Federal/AJG – Res. CJF 305/2014), o valor do adiantamento e quem deposita (no previdenciário na Justiça Federal e na competência delegada não há adiantamento: só informe adiantamento se os autos mostrarem um);
 - pagamentos já feitos ao perito: depósito, alvará, RPV/requisição de pagamento (AJG), transferência – com data, valor e evento.
 NÃO estime nem use valor de tabela: se o valor não estiver nos autos, deixe "honorariosFixados" vazio e diga em "observacao" o que falta (ex.: "despacho de nomeação não está nos autos anexados").
 Cite sempre o evento/movimento e a folha de onde tirou cada valor.

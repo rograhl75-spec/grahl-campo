@@ -3,7 +3,7 @@
 // impugnação / parecer de assistente técnico, parecer preventivo, petição de
 // indicação com quesitos. O que depende de análise técnica sai marcado em
 // amarelo ("[[Redigir: ...]]") para ser escrito por você.
-import { ORIGEM_QUESITO, ehSuplementar, FORMAS_PAGAMENTO, localVistoria, ehAcidente, datasDasVistorias, variasVistorias, vistoriasDoCaso, remota } from '../schema.js';
+import { ORIGEM_QUESITO, ehSuplementar, FORMAS_PAGAMENTO, semAdiantamentoPrev, localVistoria, ehAcidente, datasDasVistorias, variasVistorias, vistoriasDoCaso, remota } from '../schema.js';
 import {
   Doc, carregar, finalizar, dataBR, menosCincoAnos, ou, partes, papelAssinatura, enderecamentoTexto, linhasProcesso,
   qualificacaoCurta, qualificacaoCompleta, blocoAssinatura, credencial, registrosCrq, equipamentosUsados, quadroEquipamentos, quadroDiligencia,
@@ -1297,9 +1297,10 @@ export async function peticaoAceiteArbitrados(caseId, { conta } = {}) {
     if (m) fixados = lerValor(m[1]);
   }
   const jt = /Trabalho/i.test(c.justica || '');
-  const forma = v(c.honorariosForma)
-    || (jt && !v(c.honorariosAdiantamento) ? FORMAS_PAGAMENTO[2]
-      : /Federal/i.test(c.justica || '') && !v(c.honorariosAdiantamento) ? FORMAS_PAGAMENTO[1] : FORMAS_PAGAMENTO[0]);
+  // previdenciário na Justiça Federal ou na competência delegada: sem adiantamento (salvo valor digitado no caso)
+  const prevSemAdiant = semAdiantamentoPrev(c) && !v(c.honorariosAdiantamento);
+  const forma = prevSemAdiant ? FORMAS_PAGAMENTO[1] : v(c.honorariosForma)
+    || (jt && !v(c.honorariosAdiantamento) ? FORMAS_PAGAMENTO[2] : FORMAS_PAGAMENTO[0]);
   const semAdiant = forma !== FORMAS_PAGAMENTO[0];
   let adiant = lerValor(c.honorariosAdiantamento);
   // Justiça Federal (AJG): adiantamento de até 30% (Res. CJF 305/2014, art. 29, parágrafo único); nos demais casos, 50% (art. 465, § 4º, do CPC)

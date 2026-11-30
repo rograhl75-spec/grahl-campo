@@ -44,6 +44,7 @@ async function streamDaChamada() {
   const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => null);
   const ctx = new AudioContext();
   const destino = ctx.createMediaStreamDestination();
+  destino.channelCount = 1; // voz: mono (arquivo menor)
   ctx.createMediaStreamSource(new MediaStream(tela.getAudioTracks())).connect(destino);
   if (mic) ctx.createMediaStreamSource(mic).connect(destino);
   return { stream: destino.stream, extras: [tela, ...(mic ? [mic] : [])], ctx };

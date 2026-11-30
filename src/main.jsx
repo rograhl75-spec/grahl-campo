@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { registerSW } from 'virtual:pwa-register';
+import { iniciarAtualizacao } from './atualizacao.js';
 import { db, getMeta, setMeta, requestPersistentStorage, mergeIncoming } from './db.js';
 import { normalize } from './merge.js';
 import { EQUIPAMENTOS_INICIAIS } from './schema.js';
@@ -56,7 +56,7 @@ async function iniciar() {
   requestPersistentStorage();
   render(<App />, document.getElementById('app'));
   iniciarSync();
-  registerSW({ immediate: true });
+  iniciarAtualizacao();
 }
 
 iniciar();

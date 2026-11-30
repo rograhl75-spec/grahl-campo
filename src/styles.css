@@ -504,3 +504,18 @@ details.secao-etapa > .importar-fotos { border: 0; background: var(--cartao); bo
 .hon-investigar { border: 1px solid #C9A44C; }
 .hon-lote { display: grid; gap: 6px; }
 .hon-log { margin: 4px 0 0; padding-left: 18px; font-size: .9rem; max-height: 220px; overflow: auto; }
+
+/* Campo: faixa "Falta coletar" (roteiro do caso) */
+.falta-coletar { position: sticky; top: 0; z-index: 5; border-color: #DCC48A; background: #FFFCF4; padding: 0; }
+.falta-coletar.tudo-ok { border-color: #9BC8A8; background: #F3FAF5; }
+.falta-topo { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; background: none; border: 0; color: inherit; padding: 10px 14px; cursor: pointer; font: inherit; }
+.falta-topo small { color: var(--suave); }
+.falta-alerta-n { color: #A33; }
+.falta-seta { font-size: .8rem; color: var(--suave); }
+.falta-corpo { padding: 0 14px 12px; max-height: 60vh; overflow-y: auto; }
+.falta-alerta { color: #8A2A2A; background: #FDEEEE; padding: 6px 10px; border-radius: 6px; margin: 6px 0; }
+.falta-grupo-tit { margin: 10px 0 4px; }
+.falta-item { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; line-height: 1.35; }
+.falta-item input { margin-top: 3px; flex: none; }
+.falta-item.feito span { color: var(--suave); text-decoration: line-through; }
+.revisao-itens { list-style: none; padding: 0; margin: 6px 0; }

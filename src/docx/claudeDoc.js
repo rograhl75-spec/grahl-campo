@@ -4,7 +4,7 @@
 // CONVENCOES_CLAUDE; o app monta o documento, sem o perito ter de formatar no Word.
 // ======================================================================
 import { Doc, carregar, finalizar, capaTecnica, blocoAssinatura, partes, enderecamentoTexto, linhasProcesso, figurasDoCaso, apendicesDoCaso, anexosDoCaso, textoIntegram, inserirAnexos, inserirApendices, dataPorExtenso } from './base.js';
-import { datasDasVistorias } from '../schema.js';
+import { datasDasVistorias, reuEhInss } from '../schema.js';
 import { semRevisao, largurasAuto } from './ooxml.js';
 import { termoDeclaracaoAutorizacao, assinaturaEmitentePpp } from './modelos.js';
 import { fichasFds } from './fdsQuadros.js';
@@ -199,7 +199,9 @@ export async function documentoDoClaude(caseId, md) {
   capaTecnica(d, {
     titulo: (titulo || 'DOCUMENTO TÉCNICO').toUpperCase(), subtitulo, perfil,
     orgao: !extra && c.justica ? `Poder Judiciário – ${c.justica}` : '',
-    pares: [['Processo', extra ? '' : c.numero], ['Juízo', extra ? '' : c.juizo], [pt.autor, c.autorNome], [pt.reu, c.reuNome],
+    // extrajudicial previdenciário: o INSS não é a "empresa" – a capa traz as empresas dos vínculos avaliados
+    pares: [['Processo', extra ? '' : c.numero], ['Juízo', extra ? '' : c.juizo], [pt.autor, c.autorNome],
+      ...(extra && reuEhInss(c) ? (() => { const es = [...new Set((dados.periodos || []).map((r) => String(r.data.empresa || '').trim()).filter(Boolean))]; return es.length ? [[es.length > 1 ? 'Empresas' : 'Empresa', es.join('; ')]] : []; })() : [[pt.reu, c.reuNome]]),
       ['Vistoria', datasDasVistorias(c)], ['Responsável técnico', perfil.nome]].filter(([, x]) => String(x || '').trim()),
   });
   // corpo: o sumário e as listas usam as entradas do corpo (numeração e marcadores contínuos)

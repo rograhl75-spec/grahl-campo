@@ -760,16 +760,20 @@ ${texto}`;
 
 // Revisão da coleta em campo: o Claude confere o que foi registrado (cadastro, entrevista, postos, medições, fotos)
 // contra os autos e os quesitos, e diz o que ainda falta coletar antes de sair do local – não redige o laudo
-const INSTR_REVISAO_CAMPO = `Sou o perito e estou em campo (diligência em andamento ou recém-terminada). Revise a coleta de informações registrada no app (abaixo) e, se anexados, os autos e os relatórios dos medidores. O objetivo é saber, AINDA NO LOCAL, se falta alguma informação para responder a todos os quesitos e concluir cada vínculo/posto.
+const INSTR_REVISAO_CAMPO = (titulo1, situacao) => `Sou o perito. ${situacao} Revise a coleta de informações registrada no app (abaixo) e, se anexados, os autos e os relatórios dos medidores. O objetivo é saber se falta alguma informação essencial para responder aos quesitos e concluir cada vínculo/posto.
 
 REGRAS
 - Não invente dados e não redija o laudo. Não conclua o enquadramento: diga apenas se os elementos coletados são suficientes.
 - Seja objetivo, em português, com listas curtas e acionáveis. Cite o vínculo, posto, agente ou quesito de cada item.
 - Considere as pendências que o app já apontou (lista "Pendências do app") e acrescente as que ele não pegou.
 - Perícia judicial: avaliação direta, sem paradigmas, salvo indicação do juízo ou medições de laudos juntados aos autos.
+- DECISÕES DO PERITO são definitivas: datas de início e fim adotadas, vínculos excluídos do objeto, endereço adotado, quem assina o PPP, dados declarados desnecessários ("não tem necessidade", "não entram", "igual ao do segurado", "sem testemunhas") – estejam nas anotações de campo ou no cadastro. Não as reabra, não peça confirmação nem documentos sobre elas e não pergunte sobre vínculos que o perito excluiu.
+- Dado que já está nas anotações de campo ou na transcrição (frequências, jornada, equipe, serviços, EPI) não é pedido de novo. Se ele ainda não foi lançado no campo próprio do app, junte tudo num único item: "Lançar nos campos do app: …".
+- Seja seletivo: aponte só o que muda a conclusão de um vínculo ou agente, o que a norma exige no laudo ou o que responde a quesito. Nada de "seria bom ter". No máximo 12 itens somando as seções 1 e 2; o que passar disso, omita.
+- Pendência que depende de terceiros e o perito já registrou (documento que o segurado ou o advogado vai enviar) não volta como item.
 
 RESPONDA NESTA ORDEM
-1. Coletar agora (antes de sair do local) – lista de verificação, do mais importante ao menos importante.
+1. ${titulo1} – lista de verificação, do mais importante ao menos importante.
 2. Perguntas a fazer (ao segurado, à empresa ou aos acompanhantes), com o motivo de cada uma.
 3. Medições – requisitos a conferir (NHO-01: tempo de amostragem representativo da jornada, calibração antes e depois, q e critério; NHO-09: eixo dominante, posição, tempo de exposição; certificados de calibração dentro do prazo; outros agentes conforme a NHO aplicável).
 4. Inconsistências entre os autos, a entrevista, as medições e o cadastro (datas, funções, setores, produtos, EPI).
@@ -782,7 +786,14 @@ FORMATO: cada seção com o título numerado numa linha; cada item numa linha pr
 export async function promptRevisaoCampo(caseId, pendencias = [], roteiro = '') {
   const { c, texto } = await textoDoCaso(caseId);
   const pend = pendencias.length ? pendencias.map((p) => `- ${p.grupo ? `${p.grupo}: ` : ''}${p.titulo}${p.explicacao ? ` – ${p.explicacao}` : ''}`).join('\n') : '- nenhuma';
-  return `${INSTR_REVISAO_CAMPO}
+  // vistoria já feita (data anterior a hoje): nada de "antes de sair do local"
+  const hoje = new Date().toISOString().slice(0, 10);
+  const datas = [c.dataDiligencia, ...vistoriasDoCaso(c).map((v) => v.data)].filter((x) => /^\d{4}-\d{2}-\d{2}/.test(String(x || ''))).map((x) => String(x).slice(0, 10));
+  const passou = datas.length && datas.every((x) => x < hoje);
+  const instr = passou
+    ? INSTR_REVISAO_CAMPO('Obter ainda (com o segurado, a empresa ou nos documentos)', `A diligência já foi feita (${datas.map((x) => x.split('-').reverse().join('/')).join(', ')}); hoje é ${hoje.split('-').reverse().join('/')}. Não peça nada "antes de sair do local" nem fotos ou medições que só se fazem no local, salvo se forem indispensáveis – nesse caso diga que exigem nova ida.`)
+    : INSTR_REVISAO_CAMPO('Coletar agora (antes de sair do local)', 'Estou em campo (diligência em andamento ou recém-terminada).');
+  return `${instr}
 
 ${criteriosPara(c, '', ((await db.records.get('perfil')) || {}).data || {})}
 
@@ -957,6 +968,21 @@ export async function textoDoCaso(caseId) {
   // transcrições das gravações (entrevista online, áudios de WhatsApp), para a revisão e a redação
   const audios = (await caseChildren(caseId, 'anexo')).filter((a) => a.data.descricao === 'audio-vistoria' && String(a.data.transcricao || '').trim());
   if (audios.length) { L.push('\n## Transcrições das gravações'); for (const a of audios) L.push(`### ${a.data.nome || 'gravação'}\n${String(a.data.transcricao).slice(0, 60000)}`); }
+  // anotações de campo do perito (arquivos .docx/.pdf/.txt anexados): texto integral – as decisões dele prevalecem
+  const notas = (await caseChildren(caseId, 'anexo')).filter((a) => a.data.descricao === 'notas').sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0));
+  if (notas.length) {
+    const { lerAnotacao } = await import('./notas.js');
+    const partes = [];
+    for (const a of notas) {
+      try {
+        const b = await db.blobs.get(a.id);
+        if (!b?.blob) continue;
+        const r = await lerAnotacao(new File([b.blob], a.data.nome || 'anotacoes', { type: b.mime || b.blob.type || '' }));
+        if (String(r.texto || '').trim()) partes.push(`### ${a.data.nome || 'anotações'}\n${String(r.texto).slice(0, 40000)}`);
+      } catch { /* arquivo ilegível: segue sem ele */ }
+    }
+    if (partes.length) L.push(`\n## Anotações de campo do perito (texto integral – as decisões e dispensas do perito aqui registradas prevalecem sobre os documentos e não devem ser reabertas)\n${partes.join('\n\n')}`);
+  }
   const sim = await textoSimilares(c, periodos);
   if (sim) L.push(sim);
   return { c, texto: L.join('\n') };

@@ -671,6 +671,7 @@ function AudioVistoria({ rec, n }) {
           <button type="button" class="mini sec" onClick={() => baixarMp3(a, setMsg)}>⬇ MP3</button>
           <button type="button" class="mini sec" onClick={() => baixarAudio(a, setMsg)}>⬇ Original</button>
           <button type="button" class="mini perigo" onClick={() => remover(a)}>✕</button>
+          {a.data.transcricao && <details class="transcricao-gravacao"><summary>Transcrição do Gemini ({new Date(a.data.transcritoEm).toLocaleString('pt-BR')})</summary><pre class="transcricao-viva">{a.data.transcricao}</pre></details>}
         </div>
       ))}
       {dit ? (
@@ -1031,9 +1032,21 @@ function AnotacoesDiligencia({ rec, meet = false }) {
   // transcrições das gravações do caso (Gemini) entram junto com as anotações
   const transcricoes = useLive(async () => (await db.records.where('[caseId+kind]').equals([rec.id, 'anexo']).toArray())
     .filter((r) => !r.deleted && r.data.descricao === DESC_AUDIO && String(r.data.transcricao || '').trim()), [rec.id], []);
-  const todos = () => [...transcricoes.map((a) => ({ nome: `Transcrição (Gemini) da gravação ${a.data.nome || ''}`, texto: a.data.transcricao })), ...textos, ...(colado.trim() ? [{ nome: meet ? 'Anotações do Gemini / transcrição do Google Meet da entrevista online do segurado' : 'Texto colado (Google Keep / outro)', texto: colado.trim() }] : [])];
+  // o que vai ao Claude: transcrições das gravações, a transcrição/ditado de cada vistoria, os arquivos anexados agora
+  // (ou, se nada foi anexado agora, os arquivos de anotações já guardados no caso) e o texto colado
+  const todos = async () => {
+    const vist = vistoriasDoCaso(rec.data).filter((x) => String(x.transcricao || '').trim()).map((x) => ({ nome: `Transcrição / ditado da ${x.rotulo}`, texto: x.transcricao }));
+    let arquivos = textos;
+    if (!arquivos.length && guardadas.length) {
+      arquivos = [];
+  };
+      for (const g of guardadas) {
+        try { const b = await obterAnexo(g.id); arquivos.push(await lerAnotacao(new File([b], g.data.nome || 'anotacoes', { type: b.type }))); } catch { /* arquivo indisponível neste aparelho */ }
+      }
+    }
+    return [...transcricoes.map((a) => ({ nome: `Transcrição (Gemini) da gravação ${a.data.nome || ''}`, texto: a.data.transcricao })), ...vist, ...arquivos, ...(colado.trim() ? [{ nome: meet ? 'Anotações do Gemini / transcrição do Google Meet da entrevista online do segurado' : 'Texto colado (Google Keep / outro)', texto: colado.trim() }] : [])];
   const copiar = async () => {
-    const lista = todos();
+    const lista = await todos();
     if (!lista.length) { setErro('Anexe um arquivo ou cole o texto das anotações.'); return; }
     const p = await promptAnotacoes(rec, lista);
     try { await navigator.clipboard.writeText(p); setMsg('Instrução copiada com as anotações. Cole numa conversa nova no Claude (anexe também os relatórios dos medidores e as imagens, se houver) e traga a resposta para o campo abaixo.'); }
@@ -1069,12 +1082,12 @@ function AnotacoesDiligencia({ rec, meet = false }) {
           <button type="button" class="mini perigo" onClick={() => setTextos(textos.filter((_, k) => k !== i))}>✕</button></div>
       ))}
       {guardadas.length > 0 && <small class="dica">{guardadas.length} arquivo(s) de anotações guardado(s) no caso.</small>}
-      {transcricoes.length > 0 && <small class="dica">✓ {transcricoes.length} transcrição(ões) do Gemini das gravações entram junto no envio ao Claude.</small>}
+      {(transcricoes.length > 0 || guardadas.length > 0 || vistoriasDoCaso(rec.data).some((x) => String(x.transcricao || '').trim())) && <small class="dica">✓ Entram junto no envio ao Claude: {[transcricoes.length && `${transcricoes.length} transcrição(ões) do Gemini`, vistoriasDoCaso(rec.data).some((x) => String(x.transcricao || '').trim()) && 'a transcrição/ditado da vistoria', !textos.length && guardadas.length && `${guardadas.length} arquivo(s) de anotações já guardado(s)`].filter(Boolean).join(', ')}.</small>}
       <label class="campo campo-area"><span class="rotulo">{meet ? 'Texto das anotações do Gemini ou da transcrição do Meet' : 'Texto da nota do Google Keep (ou outro texto)'}</span>
         <textarea rows={5} value={colado} onInput={(e) => setColado(e.currentTarget.value)} placeholder={meet ? 'No Google Docs: Ctrl+A, Ctrl+C e cole aqui.' : 'No Keep: abra a nota, selecione todo o texto, copie e cole aqui.'} />
       </label>
       <BotaoClaudeDireto rotulo="Enviar as anotações direto ao Claude" permitirArquivos rotuloArquivos="Anexar fotos de anotações em papel (opcional)"
-        instrucao={async () => { const lista = todos(); if (!lista.length) throw new Error('Anexe um arquivo ou cole o texto das anotações.'); return promptAnotacoes(rec, lista); }}
+        instrucao={async () => { const lista = await todos(); if (!lista.length) throw new Error('Anexe um arquivo ou cole o texto das anotações.'); return promptAnotacoes(rec, lista); }}
         onResposta={(t) => { setJson(t); try { setPrevia(lerJsonIA(t)); setErro(''); return 'Confira a prévia abaixo e toque em "Aplicar ao caso".'; } catch (err) { setPrevia(null); setErro(err.message); return ''; } }} />
       <ModoManual rotulo="Alternativa sem a chave de API (ou para colar uma resposta do claude.ai)">
         <p class="dica">Copie a instrução (já leva o texto das anotações, os vínculos, os postos e os quesitos), cole numa conversa nova no Claude com os relatórios e fotos anexados e traga a resposta (o bloco que começa com <code>{'{'}</code>) para o campo abaixo.</p>

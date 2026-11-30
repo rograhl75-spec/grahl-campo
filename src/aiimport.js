@@ -841,6 +841,7 @@ export async function textoDoCaso(caseId) {
     comPar.forEach((p) => {
       const x = p.data;
       L.push(`- ${x.empresa || ''} (${x.inicio || '?'} a ${x.fim || 'atual'}): veículo ${[x.veiculoTipo, x.veiculoMarca, x.veiculoModelo, x.veiculoAno].filter(Boolean).join(' ') || '?'}; condução ${x.conducaoH || '?'} h (${x.conducaoBase || 'base não informada'})${x.soPenosidadeDesde ? `; A PARTIR DE ${x.soPenosidadeDesde}: ${x.veiculoDepois || 'outro veículo'}, sem similar medido – ruído e vibração NÃO avaliados nesse trecho (sem pendência), somente a penosidade` : ''}`);
+      if (String(x.semVibracao || '') === 'Sim') L.push('  - Vibração de corpo inteiro: NÃO AVALIADA neste vínculo – sem paradigma de vibração compatível com o veículo (critério do signatário). Não cite paradigma de vibração; registre a limitação.');
       for (const [rot, cod] of [['ruído', x.paradigmaRuido], ['vibração', x.paradigmaVibracao]]) {
         if (!cod) continue;
         const q = pars.get(cod);

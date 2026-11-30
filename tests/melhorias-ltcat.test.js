@@ -161,12 +161,12 @@ describe('LTCAT e PPP do contribuinte individual sócio, avaliação remota', ()
     expect(t).not.toContain('____/____');
     expect(t).toContain('Resolução CFM nº 1.715/2004');
   });
-  it('PPP do empregado vai até a véspera do eSocial SST', async () => {
+  it('PPP em papel do empregado cobre os períodos até 31/12/2022 (eletrônico a partir de 01/01/2023)', async () => {
     await caso('m3', { tipoAtuacao: 'Extrajudicial', objeto: ['LTCAT'], autorNome: 'Z', pppEmitente: 'Empresa (empregador)', pppEmitenteNome: 'W', esocialSst: '2022-01-10' });
     await filho('m3v', 'periodo', 'm3', { empresa: 'W', inicio: '2010-01-01', fim: '', cargo: 'Soldador', categoriaSegurado: 'Empregado', cbo: '7243-15' });
     await filho('m3a', 'agenteAvaliado', 'm3', { nome: 'Fumos metálicos', tipo: 'Químico', resDesde97: 'Caracteriza', codDesde97: '1.0.8' });
     const t = await texto((await ltcatPpp('m3')).extras[0]);
-    expect(t).toContain('01/01/2010 a 09/01/2022');
+    expect(t).toContain('01/01/2010 a 31/12/2022');
     expect(t).toContain('constam do PPP eletrônico (eSocial, evento S-2240)');
   });
 });

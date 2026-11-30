@@ -97,3 +97,17 @@ describe('revisão da coleta em campo pelo Claude', () => {
     expect(p).toContain('No máximo 12 itens');
   });
 });
+
+describe('anotações em modo correção', () => {
+  it('leva o texto atual dos campos e pede o texto integral corrigido', async () => {
+    const { promptAnotacoes } = await import('../src/notas.js');
+    await caso('cc1', { autorNome: 'Segurado Três', preliminares: 'Sócio com 95% das quotas. [[pendência: área]]' });
+    const rec = await db.records.get('cc1');
+    const p = await promptAnotacoes(rec, [{ nome: 'correcoes.txt', texto: 'Trocar 95% por 96%.' }], { corrigir: true });
+    expect(p).toContain('MODO CORREÇÃO');
+    expect(p).toContain('preliminares: Sócio com 95% das quotas.');
+    expect(p).toContain('TEXTO INTEGRAL');
+    const sem = await promptAnotacoes(rec, [{ nome: 'x.txt', texto: 'y' }]);
+    expect(sem).not.toContain('MODO CORREÇÃO');
+  });
+});

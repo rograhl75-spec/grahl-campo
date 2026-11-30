@@ -273,7 +273,7 @@ describe('óleo mineral × derivado de petróleo × sintético e IP 346', () => 
     expect(fundamentacaoPelasRegras(oleo, r)).toMatch(/IP 346/);
     const diesel = regraDoAgente({ data: { nome: 'Óleo diesel', tipo: 'Químico', cas: '68334-30-5' } }, d);
     expect(diesel.codDesde97).toMatch(/^1\.0\.17/);
-    expect(diesel.conferir.join(' ')).toMatch(/art\. 287, § 4º/);
+    expect(diesel.conferir.join(' ')).toMatch(/nota explicativa do Anexo IV/);
     const sint = regraDoAgente({ data: { nome: 'Graxa de base sintética', tipo: 'Químico' } }, d);
     expect(sint.resDesde97).toBe('Não enquadrável');
   });

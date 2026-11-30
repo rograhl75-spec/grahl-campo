@@ -156,9 +156,10 @@ export async function parecerPenosidade(caseId) {
   quadroCriteriosRuido(d);
   quadroCriteriosVibracao(d);
   d.texto(jur
-    ? 'Quanto ao ruído, a declaração de eficácia do protetor auricular não descaracteriza o tempo especial (STF, Tema 555 – ARE 664.335). Para os demais agentes, o EPI só é considerado a partir de 03/12/1998, com os requisitos do art. 291 da IN PRES/INSS 128/2022.'
+    ? 'Quanto ao ruído acima do limite, a declaração de eficácia do protetor auricular no PPP não descaracteriza o enquadramento (art. 291, § 2º, da IN 128/2022, red. IN 170/2024; STF, Tema 555 – ARE 664.335). Para os demais agentes, o EPI só é considerado a partir de 03/12/1998, com os requisitos do art. 291 da IN PRES/INSS 128/2022.'
     : 'O EPI só é considerado a partir de 03/12/1998, com os requisitos cumulativos do art. 291 da IN PRES/INSS 128/2022; sem registros de fornecimento, não se considera neutralizada a exposição.');
   d.texto('Após 13/11/2019 (Emenda Constitucional nº 103/2019, art. 25, § 2º), o tempo especial não é mais convertido em tempo comum; para a aposentadoria especial, aplicam-se as regras da emenda.');
+  d.texto('A partir de 13/11/2019, o art. 201, § 1º, II, da Constituição (redação da EC 103/2019) refere-se à efetiva exposição a agentes químicos, físicos e biológicos prejudiciais à saúde, vedada a caracterização por categoria profissional ou ocupação. Para esse período, a penosidade fica registrada como fato técnico; o seu efeito previdenciário cabe ao julgador.');
   registroJurisprudencia(d, dados, { numero: '2.1', nivel: 'h2', prev: true, tipo: 'parecer' });
 
   // 3 Vínculos

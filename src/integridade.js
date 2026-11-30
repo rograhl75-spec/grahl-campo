@@ -97,7 +97,7 @@ export function secaoIntegridade(d, dados, sub) {
   }
   sub(TITULO_INTEGRIDADE);
   if (pend.length) d.texto(`[[Avaliar também o risco à integridade física de: ${pend.map(rotuloPend).join('; ')} (pendências).]]`);
-  d.texto('As condições abaixo não constam do Anexo IV do Decreto nº 3.048/1999, mas expõem o segurado a risco à integridade física, que o art. 57 da Lei nº 8.213/1991 equipara às condições prejudiciais à saúde. Caracterizadas pelos critérios da NR-16 e da NR-10, com exposição habitual e permanente, não ocasional nem intermitente, elas são enquadradas neste laudo e constam da síntese do item 6; o entendimento sobre o rol dos regulamentos está no item de jurisprudência.');
+  d.texto('As condições abaixo não constam do Anexo IV do Decreto nº 3.048/1999, mas expõem o segurado a risco à integridade física, que o art. 57 da Lei nº 8.213/1991 equipara às condições prejudiciais à saúde. Caracterizadas pelos critérios da NR-16 e da NR-10, com exposição habitual e permanente, não ocasional nem intermitente, elas ficam caracterizadas tecnicamente neste laudo e constam da síntese do item 6, como fato técnico (o art. 301 da IN 128/2022 limita a eletricidade a 05/03/1997, e o STF, no Tema 1209, afastou a especialidade pelo simples risco no caso do vigilante; o efeito previdenciário cabe ao INSS ou ao julgador); o entendimento sobre o rol dos regulamentos está no item de jurisprudência.');
   const varios = dados.periodos.length > 1;
   // o agente já descrito no quadro do art. 68 (item anterior): aqui só a frequência, sem repetir as circunstâncias
   const noArt68 = new Set(agentesDoArt68(dados.agentes || []).map((a) => a.id));
@@ -115,7 +115,7 @@ export function obsPppIntegridade(dados) {
   const cs = condicoesIntegridade(dados);
   if (!cs.length) return [];
   const lst = cs.map((c) => `${curto(c.a.data.nome).toLowerCase()} (${br(c.ini)} a ${c.r.data.fim || v(c.a.data.expFim) ? br(c.fim) : 'atual'})`);
-  return [`Consta do LTCAT, no item "${TITULO_INTEGRIDADE}", a exposição habitual e permanente a risco à integridade física – ${lst.join('; ')} –, enquadrada com fundamento no art. 57 da Lei nº 8.213/1991 e nos critérios da NR-16 e da NR-10. Por não constar do Anexo IV do Decreto nº 3.048/1999, a condição não integra os fatores de risco do campo 15 nem o código GFIP.`];
+  return [`Consta do LTCAT, no item "${TITULO_INTEGRIDADE}", a exposição habitual e permanente a risco à integridade física – ${lst.join('; ')} –, caracterizada tecnicamente com fundamento no art. 57 da Lei nº 8.213/1991 e nos critérios da NR-16 e da NR-10. Por não constar do Anexo IV do Decreto nº 3.048/1999, a condição não integra os fatores de risco do campo 15 nem o código GFIP.`];
 }
 
 // itens da síntese (conclusao.js): condições registradas no vínculo que alcançam o subperíodo [ini, fim]

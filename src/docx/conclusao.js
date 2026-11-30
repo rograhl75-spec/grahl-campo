@@ -273,7 +273,7 @@ export function conclusaoPrevidenciaria(d, dados, { tituloQuadro = 'Conclusão p
   // um aviso só para todos os vínculos ainda sem valores (antes, um "Redigir" por vínculo)
   if (pendentes.length) d.redigir(`conclusão ${pendentes.length === 1 ? 'do vínculo' : 'dos vínculos'} ${pendentes.join('; ')} – sem valores avaliados (${(dados.agentes || []).length ? 'complete o resultado dos agentes avaliados na etapa 1. Autos' : 'cadastre os agentes avaliados na etapa 1. Autos, ou vincule o paradigma ou a medição do veículo/posto'}).`);
   const ruidoSup = av.some(({ segs }) => segs.some((s) => s.itens.some((i) => i.ruido && i.sup)));
-  if (ruidoSup && !semEpi && comJurisprudencia(dados)) d.texto('Quanto ao ruído, a eventual declaração de eficácia do EPI (protetor auricular) não descaracteriza o tempo especial (STF, Tema 555 – ARE 664.335).');
+  if (ruidoSup && !semEpi) d.texto('Quanto ao ruído acima do limite, a declaração de eficácia do EPI (protetor auricular) no PPP não descaracteriza o enquadramento (art. 291, § 2º, da IN 128/2022, red. IN 170/2024; STF, Tema 555 – ARE 664.335).');
   if (semEpi) d.texto(/Pr[oó]prio/.test(dados.c.pppEmitente || '')
     ? 'Sem a comprovação dos requisitos cumulativos do art. 291 da IN 128/2022, o EPI informado pelo segurado não é considerado eficaz, e não se considera neutralizada a exposição em nenhum dos períodos.'
     : 'Não foram apresentados registros de fornecimento de EPI nem dos demais requisitos de responsabilidade do empregador (art. 291 da IN 128/2022); assim, não se considera neutralizada a exposição em nenhum dos períodos.');

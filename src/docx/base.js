@@ -481,7 +481,7 @@ export function quadroDocumentos(d, documentos) {
 // ---------- ruído: critério legal por período (padrão do signatário) ----------
 const JANELAS_RUIDO = [
   { ini: '0000-01-01', fim: '1997-03-05', crit: 'Lavg', lim: 80, fund: 'Lavg > 80 dB(A) – cód. 1.1.6 do Decreto 53.831/1964 (art. 292, I, da IN 128/2022)' },
-  { ini: '1997-03-06', fim: '2003-11-18', crit: 'Lavg', lim: 90, fund: 'Lavg > 90 dB(A) – cód. 2.0.1 dos Decretos 2.172/1997 e 3.048/1999 (art. 292, II e III, da IN 128/2022; a partir de 11/10/2001, com histograma ou memória de cálculo). A legislação remetia ao Anexo 1 da NR-15 na íntegra; compara-se o Lavg com q = 5' },
+  { ini: '1997-03-06', fim: '2003-11-18', crit: 'Lavg', lim: 90, fund: 'Lavg > 90 dB(A) – cód. 2.0.1 dos Decretos 2.172/1997 e 3.048/1999 (art. 292, II, da IN 128/2022, red. IN 170/2024; até 02/12/1998, com vários valores no período, todos acima = enquadra, todos abaixo = não enquadra, mistos = histograma ou memória de cálculo – § 2º). A legislação remetia ao Anexo 1 da NR-15 na íntegra; compara-se o Lavg com q = 5' },
   { ini: '2003-11-19', fim: '9999-12-31', crit: 'NEN', lim: 85, fund: 'NEN > 85 dB(A) – cód. 2.0.1 com a redação do Decreto 4.882/2003; NEN calculado para a jornada com q = 5 (Anexo 1 da NR-15), com os procedimentos de medição da NHO-01 (art. 292, IV, da IN 128/2022: obrigatória a partir de 01/01/2004, facultativa desde 19/11/2003)' },
 ];
 const fimJanela = (j) => (j.fim === '9999-12-31' ? 'em diante' : dataBR(j.fim));
@@ -489,7 +489,7 @@ const fimJanela = (j) => (j.fim === '9999-12-31' ? 'em diante' : dataBR(j.fim));
 export function quadroCriteriosRuido(d) {
   return d.quadro('Critérios – Ruído', [['Período', 'Critério e fundamento'],
     ['Até 05/03/1997', JANELAS_RUIDO[0].fund], ['06/03/1997 a 18/11/2003', JANELAS_RUIDO[1].fund], ['A partir de 19/11/2003', JANELAS_RUIDO[2].fund]],
-  { larguras: [0.27, 0.73], fonte: 'Elaborado pelo signatário com base em Brasil (2022, art. 292).' });
+  { larguras: [0.27, 0.73], fonte: 'Elaborado pelo signatário com base em Brasil (2022, art. 292, red. IN 170/2024).' });
 }
 
 // vínculo com troca por veículo sem similar medido ("soPenosidadeDesde"): o subperíodo é cortado na data, e o trecho

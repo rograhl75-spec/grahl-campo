@@ -338,7 +338,7 @@ export const CAMPOS_PPP = [
   ['modalidade', 'Modalidade da avaliação', 'select', MODALIDADE_AVALIACAO],
   ['docsEmpresa', 'Documentos ambientais da empresa (PGR, LTCAT, PCMSO)', 'select', DOCS_EMPRESA],
   ['fotosAutoria', 'Autoria das fotos (fonte das figuras)', 'select', AUTORIA_FOTOS],
-  ['esocialSst', 'Início do eSocial SST do emitente (o PPP em papel vai até a véspera; em branco = não se aplica)', 'date'],
+  ['esocialSst', 'Início do eSocial SST do emitente – só se for depois de 01/01/2023 (o PPP em papel cobre os períodos até 31/12/2022)', 'date'],
 ];
 
 // Agentes avaliados no LTCAT (biológicos, químicos e físicos sem medição), com o resultado por época:

@@ -1039,12 +1039,12 @@ function AnotacoesDiligencia({ rec, meet = false }) {
     let arquivos = textos;
     if (!arquivos.length && guardadas.length) {
       arquivos = [];
-  };
       for (const g of guardadas) {
         try { const b = await obterAnexo(g.id); arquivos.push(await lerAnotacao(new File([b], g.data.nome || 'anotacoes', { type: b.type }))); } catch { /* arquivo indisponível neste aparelho */ }
       }
     }
     return [...transcricoes.map((a) => ({ nome: `Transcrição (Gemini) da gravação ${a.data.nome || ''}`, texto: a.data.transcricao })), ...vist, ...arquivos, ...(colado.trim() ? [{ nome: meet ? 'Anotações do Gemini / transcrição do Google Meet da entrevista online do segurado' : 'Texto colado (Google Keep / outro)', texto: colado.trim() }] : [])];
+  };
   const copiar = async () => {
     const lista = await todos();
     if (!lista.length) { setErro('Anexe um arquivo ou cole o texto das anotações.'); return; }

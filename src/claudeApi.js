@@ -264,14 +264,27 @@ async function conversar(client, cfg, blocos, instrucao, web, maxTokens, onEtapa
   return { texto, uso, modelo: final.model || cfg.modelo, cortada: final.stop_reason === 'max_tokens', recusada: final.stop_reason === 'refusal' };
 }
 
+// "You have reached your specified API usage limits. You will regain access on 2026-12-01 at 00:00 UTC."
+export function avisoLimiteDeGasto(m = '') {
+  if (!/usage limits?|spend limit/i.test(m)) return '';
+  const d = String(m).match(/(\d{4}-\d{2}-\d{2}) at (\d{2}:\d{2}) UTC/);
+  const quando = d ? new Date(`${d[1]}T${d[2]}:00Z`) : null;
+  const volta = quando && !isNaN(quando)
+    ? ` O acesso volta sozinho em ${quando.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} (horário deste aparelho).`
+    : '';
+  return `Limite de gasto mensal da conta de API atingido (o limite definido por você na plataforma da Anthropic).${volta} Para usar antes, aumente o limite em console.anthropic.com → Settings → Limits e confira os créditos em Settings → Billing.`;
+}
+
 function mensagemDeErro(e) {
   const Anthropic = sdk?.default;
   if (!Anthropic) return e?.message || String(e);
   if (e instanceof Anthropic.AuthenticationError) return 'Chave de API inválida. Confira em Configurações → Claude (API).';
   if (e instanceof Anthropic.PermissionDeniedError) return 'A chave não tem permissão para este modelo ou recurso. Confira a conta na plataforma da Anthropic.';
+  if (avisoLimiteDeGasto(String(e?.message || ''))) return avisoLimiteDeGasto(String(e.message));
   if (e instanceof Anthropic.RateLimitError) return 'Limite de uso da conta atingido. Aguarde um minuto e tente de novo.';
   if (e instanceof Anthropic.BadRequestError) {
     const m = String(e.message || '');
+    if (avisoLimiteDeGasto(m)) return avisoLimiteDeGasto(m);
     if (/credit|balance|billing/i.test(m)) return 'Sem créditos na conta de API. Adicione créditos na plataforma da Anthropic (Billing).';
     if (/too long|too large|pages|exceed|prompt is too long/i.test(m)) return `Os anexos excedem o limite de uma pergunta ao Claude. Separe dos autos só as peças necessárias (inicial, despachos, PPP/LTCAT, CTPS/CNIS, laudos) num PDF menor. (Detalhe da API: ${m.slice(0, 160)})`;
     return `Pedido recusado pela API: ${m}`;

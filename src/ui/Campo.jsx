@@ -5,7 +5,7 @@ import { horasDia } from '../calc.js';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { termoPresenca } from '../docx/modelos2.js';
 import { baixarArquivo } from '../backup.js';
-import { iniciarGravacao, pararGravacao as pararGravador, ouvir as ouvirGravador, estado as estadoGravador } from '../gravador.js';
+import { podeGravarChamada, iniciarGravacao, pararGravacao as pararGravador, ouvir as ouvirGravador, estado as estadoGravador } from '../gravador.js';
 import { db, createRecord, softDelete, updateFields } from '../db.js';
 import { avisarAlteracao } from '../sync.js';
 import { CAMPOS_POSTO, AGENTES_MEDICAO, contextoLegal, camposDoPosto } from '../schema.js';
@@ -21,6 +21,7 @@ import { evidenciasDaDiligencia, aplicarEvidencias } from '../fotosLaudo.js';
 import { TF, Campos, CamposCompactos, salvar } from './fields.jsx';
 import { useLive } from './hooks.js';
 import { EquipamentosCaso, VeiculoDoPeriodo, ParadigmasDosVinculos } from './Preparacao.jsx';
+import { remota } from '../schema.js';
 import { ehParecerTecnico, chaveVistoria, qtdVistorias, vistoriasDoCaso, CAMPOS_VISTORIA, DESC_AUDIO, reuEhInss, ITENS_ACOMPANHAMENTO } from '../schema.js';
 import { dataBR } from '../docx/reports.js';
 import { guardarAnexo, LIMITE_NUVEM } from '../paradigmas.js';
@@ -85,6 +86,8 @@ export function Campo({ rec }) {
   const papel = rec.data.papel || '';
   const at = /Assistente técnico/i.test(papel);
   const entrevista = ehEntrevistaMotorista(rec.data);
+  // entrevista online (Meet / WhatsApp): modalidade remota ou ligada à mão no Campo
+  const online = remota(rec.data) && !/^Documental/.test(String(rec.data.modalidade || '')) || rec.data.entrevistaOnline === 'sim';
   // motorista / operador: a entrevista por vínculo (veículo, carga, trajetos, jornada, penosidade) é colhida em campo
   const motorista = useLive(async () => RE_MOT_CAMPO.test(rec.data.funcoes || '') || (await db.records.where('[caseId+kind]').equals([rec.id, 'periodo']).toArray())
     .some((r) => !r.deleted && RE_MOT_CAMPO.test(`${r.data.cargo || ''} ${r.data.atividades || ''} ${r.data.veiculoTipo || ''}`)), [rec.id, rec.data.funcoes], false);
@@ -125,12 +128,13 @@ export function Campo({ rec }) {
   return (
     <div class="grade campo-tela">
       <FaltaColetar rec={rec} extra={<BotaoOQueFalta rec={rec} />} />
-      <AnotacoesDiligencia rec={rec} />
-      {entrevista && <EntrevistaVinculos rec={rec} />}
+      {online ? <EntrevistaOnline rec={rec} iniciar={iniciar} /> : <AnotacoesDiligencia rec={rec} />}
+      {!online && <BotaoModoOnline rec={rec} />}
+      {(entrevista || online) && <EntrevistaVinculos rec={rec} />}
 
       <Diligencia rec={rec} iniciar={iniciar} pegarGps={pegarGps} gpsMsg={gpsMsg} />
 
-      {!entrevista && motorista && <EntrevistaVinculos rec={rec} />}
+      {!entrevista && !online && motorista && <EntrevistaVinculos rec={rec} />}
 
       {at && <AcompanhamentoPerito rec={rec} />}
 
@@ -811,8 +815,87 @@ function RevisaoDaColeta({ rec }) {
   );
 }
 
-function AnotacoesDiligencia({ rec }) {
-  const [aberto, setAberto] = useState(false);
+// ---------- Entrevista online (Google Meet com o Gemini, ou WhatsApp) ----------
+function BotaoModoOnline({ rec }) {
+  return (
+    <div class="linha-botoes"><button type="button" class="sec mini" onClick={async () => { await updateFields(rec.id, { entrevistaOnline: 'sim' }); avisarAlteracao(); }}>📞 Fazer a entrevista online (Meet ou WhatsApp)</button></div>
+  );
+}
+
+function EntrevistaOnline({ rec, iniciar }) {
+  const c = rec.data;
+  const [grav, setGrav] = useState(estadoGravador());
+  const [msg, setMsg] = useState('');
+  const [seg, setSeg] = useState(0);
+  useEffect(() => ouvirGravador(setGrav), []);
+  const gravando = grav.gravando && grav.caseId === rec.id;
+  useEffect(() => {
+    if (!gravando) return undefined;
+    const t = setInterval(() => setSeg((Date.now() - grav.inicio) / 1000), 1000);
+    return () => clearInterval(t);
+  }, [gravando, grav.inicio]);
+  const roteiro = useLive(() => lerRoteiro(rec.id), [rec.id], null);
+  const perguntas = (roteiro?.itens || []).filter((x) => /^Roteiro|^Vínculos|^Agentes|^Documentos/.test(x.grupo));
+  const marcar = async (id, val) => {
+    const atual = c.roteiroCampo && typeof c.roteiroCampo === 'object' ? c.roteiroCampo : {};
+    const novo = { ...atual }; if (val) novo[id] = true; else delete novo[id];
+    await updateFields(rec.id, { roteiroCampo: novo }); avisarAlteracao();
+  };
+  const link = String(c.entrevistaLink || '').trim();
+  const abrir = () => { const u = /^https?:/i.test(link) ? link : /^\+?[\d\s()-]{8,}$/.test(link) ? `https://wa.me/${link.replace(/\D/g, '')}` : `https://${link}`; window.open(u, '_blank', 'noopener'); };
+  const comecar = async () => { if (!c.vistoriaData) await iniciar(1); };
+  const gravarChamada = async () => {
+    setMsg('');
+    if (!await confirmar('Avise o segurado de que a entrevista será gravada. Na janela que abrir, escolha a ABA da chamada (Meet ou WhatsApp Web) e marque "Compartilhar áudio da guia". Começar?')) return;
+    try { await comecar(); await iniciarGravacao(rec.id, 1, { chamada: true }); setSeg(0); } catch (e) { setMsg(`Não foi possível gravar a chamada: ${e.message || e}`); }
+  };
+  const parar = async () => {
+    const r = await pararGravador(); avisarAlteracao();
+    setMsg(r ? `✓ Gravação da chamada salva no caso (${Math.round(r.seg / 60)} min).` : 'A gravação ficou vazia.');
+  };
+  const sair = async () => { await updateFields(rec.id, { entrevistaOnline: '' }); avisarAlteracao(); };
+  return (
+    <section class="bloco largo destaque entrevista-online">
+      <div class="linha-botoes entre">
+        <h3>📞 Entrevista online</h3>
+        {c.entrevistaOnline === 'sim' && <button type="button" class="sec mini" onClick={sair}>Sair do modo online</button>}
+      </div>
+      <ol class="passos-online">
+        <li><b>Antes:</b> {c.vistoriaData ? `iniciada em ${c.vistoriaData.split('-').reverse().join('/')} às ${c.vistoriaInicio || '?'}.` : <button type="button" class="mini" onClick={comecar}>▶ Registrar data e hora de início</button>}
+          <div class="com-botao"><TF rec={rec} k="entrevistaLink" label="Link do Meet ou número do WhatsApp" />
+            <button type="button" class="mini" disabled={!link} onClick={abrir}>Abrir</button></div>
+          <small class="dica">No Meet: Atividades → ligue "Tomar notas com o Gemini" e a Transcrição. Avise o segurado de que a conversa será transcrita.</small>
+        </li>
+        <li><b>Durante:</b> faça as perguntas abaixo e marque o que for respondido. Antes de desligar, toque em "🔎 O que falta? (Claude)", na faixa do topo.
+          {podeGravarChamada() && (
+            <div class="linha-botoes">
+              {!gravando ? <button type="button" class="sec" onClick={gravarChamada}>⏺ Gravar a chamada (áudio da aba + microfone)</button>
+                : <button type="button" class="perigo" onClick={parar}>■ Parar e salvar a gravação ({mmss(seg)})</button>}
+            </div>
+          )}
+          {msg && <p class={msg.startsWith('✓') ? 'ok-msg' : 'erro-msg'}>{msg}</p>}
+        </li>
+      </ol>
+      {perguntas.length > 0 && (
+        <div class="perguntas-online">
+          <p class="falta-grupo-tit"><b>Perguntas e o que confirmar</b> <span class="contador">{perguntas.filter((x) => x.feito).length}/{perguntas.length}</span></p>
+          {perguntas.map((x, i) => (
+            <>{(i === 0 || perguntas[i - 1].grupo !== x.grupo) && <p class="falta-grupo-tit" key={`g-${x.id}`}><small><b>{x.grupo.replace(/^Roteiro – /, '')}</b></small></p>}
+            <label class={`falta-item ${x.feito ? 'feito' : ''}`} key={x.id}>
+              <input type="checkbox" checked={x.feito} disabled={x.auto && x.feito && !x.dispensado} onChange={(e) => marcar(x.id, e.currentTarget.checked)} />
+              <span>{x.texto}</span>
+            </label></>
+          ))}
+        </div>
+      )}
+      <p><b>Depois:</b> traga as anotações do Gemini para o app.</p>
+      <AnotacoesDiligencia rec={rec} meet />
+    </section>
+  );
+}
+
+function AnotacoesDiligencia({ rec, meet = false }) {
+  const [aberto, setAberto] = useState(meet);
   const [textos, setTextos] = useState([]); // {nome, texto, aviso}
   const [colado, setColado] = useState('');
   const [json, setJson] = useState('');
@@ -836,7 +919,7 @@ function AnotacoesDiligencia({ rec }) {
     setTextos((t) => [...t, ...novos]);
     setLendo(false);
   };
-  const todos = () => [...textos, ...(colado.trim() ? [{ nome: 'Texto colado (Google Keep / outro)', texto: colado.trim() }] : [])];
+  const todos = () => [...textos, ...(colado.trim() ? [{ nome: meet ? 'Anotações do Gemini / transcrição do Google Meet da entrevista online do segurado' : 'Texto colado (Google Keep / outro)', texto: colado.trim() }] : [])];
   const copiar = async () => {
     const lista = todos();
     if (!lista.length) { setErro('Anexe um arquivo ou cole o texto das anotações.'); return; }
@@ -849,7 +932,7 @@ function AnotacoesDiligencia({ rec }) {
     const r = await aplicarIA(rec.id, previa, { substituir: false, criarPeriodos: false });
     if (previa.caso.fase && faseAvanca(rec.data.fase, previa.caso.fase)) await updateFields(rec.id, { fase: previa.caso.fase });
     avisarAlteracao();
-    const rev = await pedirRevisao(rec.id, 'importação das anotações');
+    const rev = await pedirRevisao(rec.id, meet ? 'importação da entrevista online' : 'importação das anotações');
     setMsg((rev === 'iniciada' ? 'O Claude está revisando a coleta (resultado em "Revisar a coleta", abaixo). ' : rev === 'pendente' ? 'Sem conexão: a revisão do Claude roda quando a internet voltar. ' : '') + `Aplicado: ${r.campos} campo(s) da diligência, ${r.postos} posto(s), ${r.medicoes} medição(ões), ${r.respostas} resposta(s). Os vínculos foram só completados (nada que você já tinha escrito foi trocado). Confira os postos e as medições abaixo.`);
     setPrevia(null); setJson('');
   };
@@ -866,16 +949,16 @@ function AnotacoesDiligencia({ rec }) {
   }
   return (
     <section class="bloco largo destaque">
-      <h3>Importar anotações da diligência</h3>
-      <p class="dica">Anexe as anotações (Word, PDF, texto ou a exportação do Google Keep) ou cole o texto da nota; junte, se tiver, fotos de anotações em papel. O Claude organiza diligência, postos, entrevista e anotações dos quesitos; você confere a prévia e aplica. Os relatórios dos medidores entram depois, no escritório, em 3. Laudo.</p>
+      {!meet && <h3>Importar anotações da diligência</h3>}
+      {meet ? <p class="dica">Depois da chamada: abra o documento "Anotações do Gemini" (o link chega por e-mail e fica no Google Drive, pasta Meet Recordings) e baixe em Arquivo → Fazer download → Microsoft Word (.docx), ou copie todo o texto e cole abaixo. Se houver também a transcrição, anexe as duas. O Claude preenche os vínculos e, em seguida, revisa o que falta.</p> : <p class="dica">Anexe as anotações (Word, PDF, texto ou a exportação do Google Keep) ou cole o texto da nota; junte, se tiver, fotos de anotações em papel. O Claude organiza diligência, postos, entrevista e anotações dos quesitos; você confere a prévia e aplica. Os relatórios dos medidores entram depois, no escritório, em 3. Laudo.</p>}
       <label class="botao-arquivo">{lendo ? 'Lendo…' : '＋ Anexar anotações (Word, PDF, texto, Keep)'}<input type="file" multiple hidden accept=".docx,.doc,.pdf,.txt,.html,.htm,.json,.md,image/*,application/pdf" onChange={anexar} /></label>
       {textos.map((t, i) => (
         <div class="linha-arquivo"><span><Icone nome="nota" /> {t.nome} <small>({t.texto ? `${t.texto.length.toLocaleString('pt-BR')} caracteres` : 'sem texto'}{t.aviso ? ` · ${t.aviso}` : ''})</small></span>
           <button type="button" class="mini perigo" onClick={() => setTextos(textos.filter((_, k) => k !== i))}>✕</button></div>
       ))}
       {guardadas.length > 0 && <small class="dica">{guardadas.length} arquivo(s) de anotações guardado(s) no caso.</small>}
-      <label class="campo campo-area"><span class="rotulo">Texto da nota do Google Keep (ou outro texto)</span>
-        <textarea rows={5} value={colado} onInput={(e) => setColado(e.currentTarget.value)} placeholder="No Keep: abra a nota, selecione todo o texto, copie e cole aqui." />
+      <label class="campo campo-area"><span class="rotulo">{meet ? 'Texto das anotações do Gemini ou da transcrição do Meet' : 'Texto da nota do Google Keep (ou outro texto)'}</span>
+        <textarea rows={5} value={colado} onInput={(e) => setColado(e.currentTarget.value)} placeholder={meet ? 'No Google Docs: Ctrl+A, Ctrl+C e cole aqui.' : 'No Keep: abra a nota, selecione todo o texto, copie e cole aqui.'} />
       </label>
       <BotaoClaudeDireto rotulo="Enviar as anotações direto ao Claude" permitirArquivos rotuloArquivos="Anexar fotos de anotações em papel (opcional)"
         instrucao={async () => { const lista = todos(); if (!lista.length) throw new Error('Anexe um arquivo ou cole o texto das anotações.'); return promptAnotacoes(rec, lista); }}
@@ -888,7 +971,7 @@ function AnotacoesDiligencia({ rec }) {
         </label>
         <div class="linha-botoes"><button type="button" onClick={ler} disabled={!json.trim()}>Ler e mostrar prévia</button></div>
       </ModoManual>
-      <div class="linha-botoes"><button type="button" class="sec mini" onClick={() => setAberto(false)}>Fechar</button></div>
+      {!meet && <div class="linha-botoes"><button type="button" class="sec mini" onClick={() => setAberto(false)}>Fechar</button></div>}
       {previa && (
         <div class="previa">
           <p><b>Prévia:</b> {Object.keys(previa.caso).length} campo(s) da diligência, {previa.postos.length} posto(s) com {previa.postos.reduce((n, p) => n + p.medicoes.length, 0)} medição(ões), {previa.periodos.length} vínculo(s) com informações da entrevista, {previa.quesitos.filter((q) => q.resposta).length} resposta(s) a quesitos.</p>

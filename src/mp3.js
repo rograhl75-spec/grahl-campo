@@ -1,6 +1,8 @@
+import { enquanto } from './ocupado.js';
 // Conversão de áudio (webm/opus, m4a) para MP3 no próprio aparelho: decodifica com o navegador,
 // mistura em mono a 44,1 kHz e codifica com o lamejs (carregado só quando usado). Voz: 64 kbps.
-export async function paraMp3(blob, { kbps = 64, onProgresso } = {}) {
+export function paraMp3(blob, opts = {}) { return enquanto(() => paraMp3Agora(blob, opts)); }
+async function paraMp3Agora(blob, { kbps = 64, onProgresso } = {}) {
   const taxa = 44100;
   const dados = await blob.arrayBuffer();
   const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;

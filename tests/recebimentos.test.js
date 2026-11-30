@@ -50,3 +50,14 @@ describe('integração com o app de recebimentos', () => {
     expect(p.itens.some((x) => x.c.id === btz.id)).toBe(false);
   });
 });
+
+import { servicoDoCaso } from '../src/recebimentos.js';
+describe('Betazza nas anotações e parecer técnico', () => {
+  it('caso do escritório Betazza citado só nas anotações não vai ao app de recebimentos', () => {
+    const c = { id: 'b1', data: { tipoAtuacao: 'Extrajudicial', vistoriaNotas: 'Pedido do escritório (Dr. Betazza): fazer o parecer' } };
+    expect(elegivelRecebimentos(c)).toBe(false);
+  });
+  it('parecer técnico de aposentadoria especial é "Parecer", não "LTCAT + PPP"', () => {
+    expect(servicoDoCaso({ papel: 'Parecer técnico extrajudicial (segurado / advogado)', objeto: ['Aposentadoria especial', 'Penosidade (motorista)'] })).toBe('Parecer');
+  });
+});

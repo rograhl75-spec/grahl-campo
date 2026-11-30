@@ -119,7 +119,9 @@ export function avaliarPeriodos(dados) {
     const saude = categoriaSaude(r.data.cargo || funcao);
     // afastamentos por benefício que não contam como tempo especial saem dos subperíodos
     const temRuido = isFinite(val.lavg) || !!r.data.paradigmaRuido || motorista || tratorista;
-    const temVib = isFinite(val.aren) || !!r.data.paradigmaVibracao || motorista || tratorista;
+    // "sem paradigma de vibração" (critério do signatário): a VCI não é avaliada no vínculo
+    const semVib = String(r.data.semVibracao || '') === 'Sim' && !isFinite(val.aren);
+    const temVib = !semVib && (isFinite(val.aren) || !!r.data.paradigmaVibracao || motorista || tratorista);
     // troca por veículo sem similar medido: a partir da data, só a penosidade (o posto não representa esse trecho)
     const soPen = /^\d{4}-\d{2}-\d{2}$/.test(r.data.soPenosidadeDesde || '') && r.data.soPenosidadeDesde > (r.data.inicio || '') ? r.data.soPenosidadeDesde : '';
     const cortes = [...new Set([...CORTES.filter((c) => (c !== '2003-11-18' || temRuido) && (c !== '2014-08-13' || temVib)), ...cortesDosAgentes(agentes, idx), ...(soPen ? [dia(soPen, -1)] : [])])].sort();
@@ -156,6 +158,7 @@ export function avaliarPeriodos(dados) {
           if (sup) algum = true;
         }
       }
+      if (semVib && b > '1997-03-05' && !(soPen && a >= soPen)) itens.push({ t: 'VCI: não avaliada – sem paradigma de vibração compatível com o veículo (critério do signatário)', cod: '', sup: false });
       if (!isFinite(val.aren) && val.semT && r.data.paradigmaVibracao && b > '1997-03-05' && !(soPen && a >= soPen)) {
         dadosOk = true;
         itens.push({ t: 'VCI: [[informe o tempo diário de condução do vínculo para normalizar a vibração do paradigma]]', cod: '2.0.2', sup: false, pendente: true });

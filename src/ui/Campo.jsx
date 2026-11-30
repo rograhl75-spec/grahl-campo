@@ -1151,7 +1151,7 @@ function EntrevistaVinculos({ rec }) {
   const faltandoComum = (x) => [!String(x.atividades || x.profissiografia || '').trim() && 'atividades', !String(x.agentes || '').trim() && 'agentes'].filter(Boolean);
   const CAMPOS_ENTREVISTA_COMUM = [...CAMPOS_PERIODO.filter(([k]) => ['cargo', 'funcao', 'setor', 'atividades', 'agentes', 'local', 'profissiografia'].includes(k)),
     ['jornadaSemanal', 'Jornada (horas por dia, dias por semana, tempo na tarefa com exposição)', 'text'], ...CAMPOS_PERIODO.filter(([k]) => k === 'notas')];
-  const faltando = (x) => [!x.grupoVeiculo && 'grupo do veículo', !x.tipoCarga && 'carga', !x.vias && 'trajetos', !x.jornadaSemanal && !x.conducaoH && 'jornada', !isFinite(horasDia(x.conducaoH)) && !(rec.data.foraDirecaoH && x.jornadaSemanal) && 'horas de condução por dia', paradigmasPermitidos(rec.data) && (x.paradigmaRuido || x.paradigmaVibracao) && !x.paradigmaVibracao && 'paradigma de vibração',
+  const faltando = (x) => [!x.grupoVeiculo && 'grupo do veículo', !x.tipoCarga && 'carga', !x.vias && 'trajetos', !x.jornadaSemanal && !x.conducaoH && 'jornada', !isFinite(horasDia(x.conducaoH)) && !(rec.data.foraDirecaoH && x.jornadaSemanal) && 'horas de condução por dia', paradigmasPermitidos(rec.data) && (x.paradigmaRuido || x.paradigmaVibracao) && !x.paradigmaVibracao && x.semVibracao !== 'Sim' && 'paradigma de vibração',
     !x.noturnoPernoite && 'pernoite', paradigmasPermitidos(rec.data) && !x.paradigmaRuido && !(x.fim && x.fim <= '1995-04-28') && 'paradigma'].filter(Boolean);
   return (
     <section class="bloco largo destaque">

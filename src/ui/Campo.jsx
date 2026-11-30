@@ -32,6 +32,7 @@ import { anexosDosAutos } from './ClaudeDireto.jsx';
 import { pendenciasDoCaso } from '../pendencias.js';
 import { BotoesFoto, Miniaturas, Fotos } from './Fotos.jsx';
 import { Icone } from './Icone.jsx';
+import { FaltaColetar } from './FaltaColetar.jsx';
 import { confirmar, avisar } from './dialogo.jsx';
 
 function hojeIso() { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
@@ -114,6 +115,7 @@ export function Campo({ rec }) {
 
   return (
     <div class="grade campo-tela">
+      <FaltaColetar rec={rec} />
       <AnotacoesDiligencia rec={rec} />
       {entrevista && <EntrevistaVinculos rec={rec} />}
 

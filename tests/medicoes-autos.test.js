@@ -96,6 +96,13 @@ describe('revisão da coleta em campo pelo Claude', () => {
     expect(p).toContain('fim em 25/11/2019; SEED não entra');
     expect(p).toContain('No máximo 12 itens');
   });
+  it('revisão anterior: os itens marcados como feitos vão como "não repita"', async () => {
+    const { promptRevisaoCampo } = await import('../src/aiimport.js');
+    const p = await promptRevisaoCampo('cr2', [], '', 'MARCADOS PELO PERITO COMO FEITOS OU DISPENSADOS (não repita nenhum, nem reformulado):\n- Foto 24: Descarbox');
+    expect(p).toContain('## Revisão anterior');
+    expect(p).toContain('- Foto 24: Descarbox');
+    expect(p).toContain('Os campos do app valem sobre os arquivos de anotações');
+  });
 });
 
 describe('anotações em modo correção', () => {

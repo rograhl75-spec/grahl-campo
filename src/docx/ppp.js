@@ -116,8 +116,8 @@ export async function ppp(caseId, dadosProntos) {
     if (!a) return '[[código]]';
     // risco à integridade física (fora do Anexo IV) só nas observações: não muda o código GFIP
     const segs = a.segs.filter((s) => s.caracteriza === 'SIM' && s.itens.some((i) => i.sup && !i.integridade));
-    if (!segs.length) return a.segs.some((s) => /\[\[/.test(s.caracteriza)) ? '[[código]]' : '00 (sem exposição)';
-    return '04 (25 anos)';
+    if (!segs.length) return a.segs.some((s) => /\[\[/.test(s.caracteriza)) ? '[[código]]' : '1 – não ensejador de aposentadoria especial';
+    return '4 – FAE25 (25 anos)';
   };
   // código GFIP por trecho do vínculo: a linha de lotação se divide onde o código muda (ex.: trecho só com risco à
   // integridade física, que não entra na GFIP); trechos seguidos com o mesmo código ficam numa linha
@@ -125,7 +125,7 @@ export async function ppp(caseId, dadosProntos) {
     const a = av[idx];
     const ini = r.data.inicio; const fim = r.data.fim || hoje();
     if (!a || !a.segs.length) return [{ ini, fim, cod: gfip(idx) }];
-    const codSeg = (sg) => (sg.caracteriza === 'SIM' && sg.itens.some((i) => i.sup && !i.integridade) ? '04 (25 anos)' : /\[\[/.test(sg.caracteriza) ? '[[código]]' : '00 (sem exposição)');
+    const codSeg = (sg) => (sg.caracteriza === 'SIM' && sg.itens.some((i) => i.sup && !i.integridade) ? '4 – FAE25 (25 anos)' : /\[\[/.test(sg.caracteriza) ? '[[código]]' : '1 – não ensejador de aposentadoria especial');
     const out = [];
     for (const sg of a.segs) {
       const cod = codSeg(sg); const u = out[out.length - 1];
@@ -139,7 +139,7 @@ export async function ppp(caseId, dadosProntos) {
   const linhas13 = dentro.flatMap(({ r, idx }) => trechosGfip(r, idx).map((t) => [`${dataBR(t.ini)} a ${!r.data.fim && t.fim === (r.data.fim || hoje()) ? (r.data.fim ? dataBR(r.data.fim) : 'atual') : dataBR(t.fim)}`, (proprio ? emit.doc : v(r.data.cnpj) || emit.doc) || '—',
       semParenteses(r.data.setor) || '—', semParenteses(r.data.cargo) || '[[cargo]]', semParenteses(r.data.funcao) || semParenteses(r.data.cargo) || '—', codigoCbo(r.data.cbo) || '[[CBO]]', t.cod]));
   d.quadro('13 – Lotação e atribuição', [['Período', 'CNPJ / CAEPF', 'Setor', 'Cargo', 'Função', 'CBO', 'Cód. GFIP'], ...linhas13],
-  { larguras: [0.16, 0.16, 0.16, 0.15, 0.15, 0.09, 0.13], tam: 8, alinhar: 'left', semNumero: true, fonte: `Registros administrativos do emitente e LTCAT do signatário. Código GFIP 04: exposição a agente nocivo com aposentadoria especial aos 25 anos.${linhas13.some((l) => /^00/.test(l[6])) ? ` Código 00: sem exposição a agente nocivo do Anexo IV no trecho${dados.agentes.some((a) => a.data.integridadeFisica === 'Caracterizada tecnicamente') ? '; o risco à integridade física enquadrado no LTCAT consta das observações' : ''}.` : ''}` });
+  { larguras: [0.16, 0.16, 0.16, 0.15, 0.15, 0.09, 0.13], tam: 8, alinhar: 'left', semNumero: true, fonte: `Registros administrativos do emitente e LTCAT do signatário. Código (Tabela 02 do eSocial – financiamento da aposentadoria especial): 4 – ensejador de aposentadoria especial aos 25 anos (FAE25).${linhas13.some((l) => /^1 –/.test(l[6])) ? ` Código 1: não ensejador de aposentadoria especial – sem exposição a agente nocivo do Anexo IV no trecho${dados.agentes.some((a) => a.data.integridadeFisica === 'Caracterizada tecnicamente') ? '; o risco à integridade física caracterizado tecnicamente no LTCAT consta das observações' : ''}.` : ''}` });
   d.quadro('14 – Profissiografia', [['Período', 'Descrição das atividades'],
     ...dentro.map(({ r }) => [`${dataBR(r.data.inicio)} a ${r.data.fim ? dataBR(r.data.fim) : 'atual'}`,
       [v(r.data.profissiografia) || v(r.data.atividades) || '[[descrição das atividades]]', v(r.data.local) && `Local: ${r.data.local}.`].filter(Boolean).join(' ')])],

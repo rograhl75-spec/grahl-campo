@@ -487,7 +487,7 @@ export function quadroDadosPPP(d, dados) {
   d.quadro('Dados para o PPP – exposição a fatores de risco', [['Período', 'Tipo', 'Fator de risco', 'Intensidade / concentração', 'Técnica utilizada', 'EPC eficaz', 'EPI eficaz (CA)'],
     ...(linhas.length ? linhas : [['[[período]]', '', '', '', '', '', '']])],
   { larguras: [0.15, 0.06, 0.17, 0.17, 0.17, 0.1, 0.18], tam: 8, alinhar: 'left',
-    fonte: 'Elaborado pelo signatário a partir das avaliações deste laudo. Tipo: F – físico; Q – químico; B – biológico. Para o PPP em papel dos períodos anteriores ao eSocial (SST); código GFIP 04 nos períodos com enquadramento (item 6).' });
+    fonte: 'Elaborado pelo signatário a partir das avaliações deste laudo. Tipo: F – físico; Q – químico; B – biológico. Para o PPP em papel dos períodos anteriores ao eSocial (SST); código 4 – FAE25 (Tabela 02 do eSocial) nos períodos com enquadramento (item 6); 1 – não ensejador nos demais.' });
 }
 
 // ======================================================================

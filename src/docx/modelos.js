@@ -648,7 +648,7 @@ export async function ltcatPpp(caseId) {
   conclusaoPrevidenciaria(d, dados, { tituloQuadro: 'Síntese do enquadramento por período' });
   if (condicoesIntegridade(dados).length) d.texto(`A síntese inclui os riscos à integridade física do item 5 ("${TITULO_INTEGRIDADE}"), enquadrados com fundamento no art. 57 da Lei nº 8.213/1991 e nos critérios da NR-16 e da NR-10.`);
   d.h2('6.2', 'Parecer técnico');
-  d.texto('Nos períodos que caracterizam exposição habitual e permanente, não ocasional nem intermitente, a agentes nocivos, o PPP deve informar o código GFIP 04; nos demais, o código aplicável à ausência de exposição. Os dados de exposição constam do PPP emitido com este laudo.');
+  d.texto('Nos períodos que caracterizam exposição habitual e permanente, não ocasional nem intermitente, a agentes nocivos, o PPP deve informar o código 4 (ensejador de aposentadoria especial aos 25 anos – FAE25, Tabela 02 do eSocial); nos demais, o código 1 (não ensejador). Os dados de exposição constam do PPP emitido com este laudo.');
   d.h1('7', 'Recomendações');
   d.texto('Em atendimento ao art. 58, § 2º, da Lei nº 8.213/1991, recomendam-se as medidas abaixo, na ordem de prioridade da NR-1. As recomendações não alteram o enquadramento dos períodos avaliados.');
   quadroRecomendacoes(d, dados);

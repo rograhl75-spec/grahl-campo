@@ -22,23 +22,44 @@ async function pedirTelaLigada() {
 // o bloqueio de tela cai quando a página fica oculta: pede de novo ao voltar
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (atual && document.visibilityState === 'visible') pedirTelaLigada(); });
 
-async function salvarAudio({ blob, mime, caseId, n, inicio, fim, recuperado = false }) {
+async function salvarAudio({ blob, mime, caseId, n, inicio, fim, recuperado = false, chamada = false }) {
   const quando = new Date(inicio);
   const ext = mime.includes('mp4') ? 'm4a' : 'webm';
-  const nome = `Vistoria${n}_${quando.toISOString().slice(0, 10)}_${quando.toTimeString().slice(0, 5).replace(':', 'h')}${recuperado ? '_recuperado' : ''}.${ext}`;
+  const nome = `${chamada ? 'Entrevista_online' : `Vistoria${n}`}_${quando.toISOString().slice(0, 10)}_${quando.toTimeString().slice(0, 5).replace(':', 'h')}${recuperado ? '_recuperado' : ''}.${ext}`;
   const id = await guardarAnexo(new File([blob], nome, { type: mime }), DESC_AUDIO, caseId);
   await updateFields(id, { vistoria: String(n), duracaoSeg: Math.round((fim - inicio) / 1000), inicioGravacao: quando.toTimeString().slice(0, 5), ...(recuperado ? { recuperado: true } : {}) });
   return { id, nome, mb: blob.size / 1048576 };
 }
 
-export async function iniciarGravacao(caseId, n) {
+// a chamada (Meet / WhatsApp Web) é capturada da aba compartilhada, com o áudio, e misturada ao microfone
+export const podeGravarChamada = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia && typeof MediaRecorder !== 'undefined'
+  && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
+async function streamDaChamada() {
+  const tela = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false }, preferCurrentTab: false, systemAudio: 'include' });
+  tela.getVideoTracks().forEach((t) => t.stop());
+  if (!tela.getAudioTracks().length) {
+    tela.getTracks().forEach((t) => t.stop());
+    throw new Error('o compartilhamento veio sem áudio. Escolha a ABA do Meet (ou do WhatsApp Web) e marque "Compartilhar áudio da guia".');
+  }
+  const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => null);
+  const ctx = new AudioContext();
+  const destino = ctx.createMediaStreamDestination();
+  ctx.createMediaStreamSource(new MediaStream(tela.getAudioTracks())).connect(destino);
+  if (mic) ctx.createMediaStreamSource(mic).connect(destino);
+  return { stream: destino.stream, extras: [tela, ...(mic ? [mic] : [])], ctx };
+}
+
+export async function iniciarGravacao(caseId, n, { chamada = false } = {}) {
   if (atual) throw new Error('Já existe uma gravação em andamento.');
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new Error('Este navegador não grava áudio.');
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const ch = chamada ? await streamDaChamada() : null;
+  const stream = ch ? ch.stream : await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   const tipo = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
   const mr = new MediaRecorder(stream, { ...(tipo ? { mimeType: tipo } : {}), audioBitsPerSecond: 32000 });
   const mime = (mr.mimeType || tipo || 'audio/webm').split(';')[0];
-  atual = { mr, stream, inicio: Date.now(), caseId, n, partes: [], mime };
+  atual = { mr, stream, inicio: Date.now(), caseId, n, partes: [], mime, ch };
+  // a pessoa encerrou o compartilhamento pelo navegador: a gravação termina e é salva
+  if (ch) ch.extras[0].getAudioTracks()[0].addEventListener('ended', () => { if (atual?.ch === ch) pararGravacao(); });
   mr.ondataavailable = async (e) => {
     if (!e.data?.size || !atual) return;
     atual.partes.push(e.data);
@@ -57,6 +78,7 @@ export function pararGravacao() {
   return new Promise((resolve) => {
     g.mr.onstop = async () => {
       g.stream.getTracks().forEach((t) => t.stop());
+      if (g.ch) { g.ch.extras.forEach((x) => x.getTracks().forEach((t) => t.stop())); try { await g.ch.ctx.close(); } catch { /* ok */ } }
       try { await g.wake?.release(); } catch { /* ok */ }
       atual = null;
       avisar();
@@ -64,7 +86,7 @@ export function pararGravacao() {
       await setMeta(PARCIAL, null);
       if (!blob.size) return resolve(null);
       const fim = Date.now();
-      const r = await salvarAudio({ blob, mime: g.mime, caseId: g.caseId, n: g.n, inicio: g.inicio, fim });
+      const r = await salvarAudio({ blob, mime: g.mime, caseId: g.caseId, n: g.n, inicio: g.inicio, fim, chamada: !!g.ch });
       resolve({ ...r, seg: (fim - g.inicio) / 1000 });
     };
     try { g.mr.requestData?.(); g.mr.stop(); } catch { g.mr.onstop(); }

@@ -1,3 +1,4 @@
+import { categoriaDoVinculo } from '../enquadramento.js';
 import { db, caseChildren } from '../db.js';
 import { revisarCampo } from '../ortografia.js';
 import { empresaLimpa } from '../nomes.js';
@@ -181,6 +182,17 @@ export async function carregar(caseId) {
   dados.postos.sort((a, b) => ordemP.get(a.id).localeCompare(ordemP.get(b.id)) || (a.data.ordem ?? a.createdAt) - (b.data.ordem ?? b.createdAt));
   const posP = new Map(dados.postos.map((ps, i) => [ps.id, i]));
   meds.sort((a, b) => (posP.get(a.data.postoId) ?? 99) - (posP.get(b.data.postoId) ?? 99) || String(a.data.dataMedicao || '').localeCompare(String(b.data.dataMedicao || '')));
+
+  // PPP: o que o app deduz quando o campo está vazio – todos os vínculos de contribuinte individual = o próprio segurado
+  // emite (com o nome dele); NIT do campo "CPF / NIT" do segurado quando ele traz um NIT
+  {
+    const c = dados.c;
+    const cis = dados.periodos.length && dados.periodos.every((r) => /Contribuinte individual/i.test(categoriaDoVinculo(r)));
+    if (!v(c.pppEmitente) && cis) dados.c = { ...c, pppEmitente: 'Próprio segurado (contribuinte individual)', pppEmitenteDeduzido: true };
+    if (!v(dados.c.pppEmitenteNome) && /Pr[oó]prio/.test(dados.c.pppEmitente || '') && v(c.autorNome)) dados.c = { ...dados.c, pppEmitenteNome: c.autorNome };
+    const nit = String(c.autorCpf || '').match(/\b\d{3}\.?\d{5}\.?\d{2}-?\d\b/);
+    if (!v(dados.c.pppNit) && nit) dados.c = { ...dados.c, pppNit: nit[0] };
+  }
   return dados;
 }
 

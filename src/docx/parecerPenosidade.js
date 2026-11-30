@@ -184,7 +184,7 @@ export async function parecerPenosidade(caseId) {
     d.quadro(`Vínculo ${i + 1} – ${empresaQuadro(r)}`, [['Item', 'Registro'],
       ['Empresa e documentos', [v(x.empresa), x.cnpj && `CNPJ ${x.cnpj}`, v(x.fonte) && `Fonte: ${v(x.fonte)}`].filter(Boolean).join('\n')],
       ['Função e veículo', [limpo(x.cargo), veiculo(r)].filter(Boolean).join(' – ') || '[[função e veículo]]'],
-      ['Grupo do veículo', v(x.grupoVeiculo) || '[[grupo do veículo]]'],
+      ['Grupo do veículo', v(x.grupoVeiculo) || v(x.veiculoTipo) || (v(x.paradigmaRuido) || v(x.paradigmaVibracao) ? 'Conforme o veículo descrito e o paradigma adotado' : '[[grupo do veículo]]')],
       ['Carga e trajetos', [x.carroceria && `Carroceria/reboque: ${limpo(x.carroceria)}`, x.tipoCarga && `Carga: ${limpo(x.tipoCarga)}`, x.vias && `Trajetos: ${capitalizarCidades(limpo(x.vias))}`].filter(Boolean).join('\n') || '[[carga e trajetos]]'],
       ['Jornada e pernoite', [(() => { const tc = tempoConducao(r, dados); if (isFinite(tc.T)) return `Condução: cerca de ${fmtHoras(tc.T)}/dia${tc.base ? ` (${tc.base})` : ''}`; return x.conducaoH ? `Condução: ${x.conducaoH} [[informe um número de horas por dia]]` : ''; })(), x.jornadaSemanal && `Jornada: ${x.jornadaSemanal}`, x.noturnoPernoite && `Pernoite: ${x.noturnoPernoite}`].filter(Boolean).join('\n') || '[[jornada]]'],
       ['Penosidade – fatores apurados', penosidadeDoVinculo(r, dados, m)],

@@ -516,6 +516,8 @@ details.secao-etapa > .importar-fotos { border: 0; background: var(--cartao); bo
 .falta-alerta { color: #8A2A2A; background: #FDEEEE; padding: 6px 10px; border-radius: 6px; margin: 6px 0; }
 .falta-grupo-tit { margin: 10px 0 4px; }
 .falta-item { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; line-height: 1.35; }
-.falta-item input { margin-top: 3px; flex: none; }
+.falta-item input { width: 20px; min-height: 20px; height: 20px; margin-top: 1px; flex: none; }
+.falta-item span { flex: 1; min-width: 0; }
 .falta-item.feito span { color: var(--suave); text-decoration: line-through; }
 .revisao-itens { list-style: none; padding: 0; margin: 6px 0; }
+.falta-claude { padding: 0 14px 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

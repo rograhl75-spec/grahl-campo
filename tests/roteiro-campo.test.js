@@ -43,3 +43,12 @@ describe('roteiro de campo', () => {
     expect(roteiroEmTexto(r)).toMatch(/\[falta\]/);
   });
 });
+
+import { itensDaRevisao } from '../src/revisaoCampo.js';
+describe('resposta da revisão em itens marcáveis', () => {
+  it('títulos e itens', () => {
+    const it = itensDaRevisao('1. Coletar agora\n- Foto do aparelho de raio X\n- **Alvará** do consultório antigo\n2. Perguntas\n- nada a apontar');
+    expect(it.filter((x) => x.tipo === 'item').map((x) => x.t)).toEqual(['Foto do aparelho de raio X', 'Alvará do consultório antigo', 'nada a apontar']);
+    expect(it.filter((x) => x.tipo === 'titulo')).toHaveLength(2);
+  });
+});

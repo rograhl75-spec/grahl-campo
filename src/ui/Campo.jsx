@@ -92,6 +92,11 @@ export function Campo({ rec }) {
   // motorista / operador: a entrevista por vínculo (veículo, carga, trajetos, jornada, penosidade) é colhida em campo
   const motorista = useLive(async () => RE_MOT_CAMPO.test(rec.data.funcoes || '') || (await db.records.where('[caseId+kind]').equals([rec.id, 'periodo']).toArray())
     .some((r) => !r.deleted && RE_MOT_CAMPO.test(`${r.data.cargo || ''} ${r.data.atividades || ''} ${r.data.veiculoTipo || ''}`)), [rec.id, rec.data.funcoes], false);
+  // sem vistoria no local (entrevista online, entrevista presencial sem vistoria ou parecer documental): a tela
+  // começa pela entrevista e esconde local, presentes, equipamentos e GPS
+  const semVistoria = online || /^(Remota|Entrevista presencial|Documental)/.test(String(rec.data.modalidade || '')) || (ehParecerTecnico(rec.data) && !/^Presencial/.test(String(rec.data.modalidade || '')));
+  // entrevista online: oferecida nos trabalhos extrajudiciais (no judicial, a perícia é presencial)
+  const extra = rec.data.tipoAtuacao === 'Extrajudicial';
   // assistente técnico e parecer por entrevista: postos e medições ficam recolhidos (não são o centro do trabalho)
   const secundario = at || entrevista;
   const blocoPostos = (
@@ -129,38 +134,51 @@ export function Campo({ rec }) {
   return (
     <div class="grade campo-tela">
       <FaltaColetar rec={rec} extra={<BotaoOQueFalta rec={rec} />} />
-      {online ? <EntrevistaOnline rec={rec} iniciar={iniciar} /> : <AnotacoesDiligencia rec={rec} />}
-      {!online && <BotaoModoOnline rec={rec} />}
-      {(entrevista || online) && <EntrevistaVinculos rec={rec} />}
-      <EmpresaSimilar rec={rec} />
-
-      <Diligencia rec={rec} iniciar={iniciar} pegarGps={pegarGps} gpsMsg={gpsMsg} />
-
-      {!entrevista && !online && motorista && <EntrevistaVinculos rec={rec} />}
-
-      {at && <AcompanhamentoPerito rec={rec} />}
-
-      <QuesitosNaMao rec={rec} />
-
-      {secundario ? (
-        <details class="bloco largo recolhido">
-          <summary><b>Postos e medições próprias</b> <span class="contador">{postos.length}</span> <small class="dica">{at ? 'se a assistência também medir' : 'se houver avaliação no local'}</small></summary>
-          {blocoPostos}
-          <MedicoesSemPosto rec={rec} />
-        </details>
+      {semVistoria ? (
+        <>
+          {online && <EntrevistaOnline rec={rec} iniciar={iniciar} />}
+          {!online && extra && <BotaoModoOnline rec={rec} />}
+          <EntrevistaVinculos rec={rec} />
+          <EmpresaSimilar rec={rec} />
+          <Diligencia rec={rec} iniciar={iniciar} pegarGps={pegarGps} gpsMsg={gpsMsg} soEntrevista />
+          {!online && <AnotacoesDiligencia rec={rec} />}
+          <QuesitosNaMao rec={rec} />
+          <details class="bloco largo recolhido">
+            <summary><b>Postos, medições e fotos</b> <span class="contador">{postos.length}</span> <small class="dica">só se houver avaliação no local ou fotos fornecidas</small></summary>
+            {blocoPostos}
+            <MedicoesSemPosto rec={rec} />
+            <section id="sec-fotos" class="secao-etapa"><Fotos rec={rec} /></section>
+          </details>
+        </>
       ) : (
-        <section class="bloco largo">
-          <h3>Postos / atividades avaliados <span class="contador">{postos.length}</span></h3>
-          <p class="dica">Cada posto (setor, função ou veículo avaliado) reúne a descrição, as medições e as fotos dele.</p>
-          {blocoPostos}
-          <MedicoesSemPosto rec={rec} />
-        </section>
+        <>
+          <Diligencia rec={rec} iniciar={iniciar} pegarGps={pegarGps} gpsMsg={gpsMsg} />
+          {at && <AcompanhamentoPerito rec={rec} />}
+          {(entrevista || motorista) && <EntrevistaVinculos rec={rec} />}
+          {secundario ? (
+            <details class="bloco largo recolhido">
+              <summary><b>Postos e medições próprias</b> <span class="contador">{postos.length}</span> <small class="dica">{at ? 'se a assistência também medir' : 'se houver avaliação no local'}</small></summary>
+              {blocoPostos}
+              <MedicoesSemPosto rec={rec} />
+            </details>
+          ) : (
+            <section class="bloco largo">
+              <h3>Postos / atividades avaliados <span class="contador">{postos.length}</span></h3>
+              <p class="dica">Cada posto (setor, função ou veículo avaliado) reúne a descrição, as medições e as fotos dele.</p>
+              {blocoPostos}
+              <MedicoesSemPosto rec={rec} />
+            </section>
+          )}
+          <section id="sec-fotos" class="largo secao-etapa"><Fotos rec={rec} /></section>
+          <QuesitosNaMao rec={rec} />
+          <EmpresaSimilar rec={rec} />
+          <AnotacoesDiligencia rec={rec} />
+          {extra && <BotaoModoOnline rec={rec} />}
+        </>
       )}
 
-      <section id="sec-fotos" class="largo secao-etapa"><Fotos rec={rec} /></section>
-
       <section class="bloco largo">
-        <TF rec={rec} k="vistoriaNotas" label="Anotações gerais da diligência" area rows={3} />
+        <TF rec={rec} k="vistoriaNotas" label={semVistoria ? 'Anotações gerais da entrevista' : 'Anotações gerais da diligência'} area rows={3} />
       </section>
 
       <RevisaoDaColeta rec={rec} />
@@ -407,13 +425,13 @@ function Medicoes({ caseId, postoId, ctx = {}, caso }) {
 
 // Confere início, término e local da diligência pelos horários das medições e das fotos
 // Diligência com uma aba por vistoria (1ª, 2ª…): a 2ª em diante tem os mesmos campos e o "o que foi feito nesta vistoria".
-function Diligencia({ rec, iniciar, pegarGps, gpsMsg }) {
+function Diligencia({ rec, iniciar, pegarGps, gpsMsg, soEntrevista = false }) {
   const c = rec.data;
   const qtd = qtdVistorias(c);
   const [sel, setSel] = useState(qtd);
   const n = Math.min(sel, qtd);
   const k = (campo) => chaveVistoria(n, campo);
-  const titulo = ehEntrevistaMotorista(c) ? 'Entrevista / diligência' : 'Diligência';
+  const titulo = soEntrevista ? 'Entrevista – data e horário' : ehEntrevistaMotorista(c) ? 'Entrevista / diligência' : 'Diligência';
   const novaVistoria = async () => {
     const m = qtd + 1;
     const mud = { vistoriasQtd: String(m) };
@@ -447,7 +465,7 @@ function Diligencia({ rec, iniciar, pegarGps, gpsMsg }) {
     <section class="bloco largo">
       <div class="linha-botoes entre">
         <h3>{titulo}</h3>
-        {!c[k('Data')] && <button type="button" class="primario" onClick={() => iniciar(n)}>▶ Iniciar {qtd > 1 ? `a ${n}ª vistoria` : 'diligência'} agora</button>}
+        {!c[k('Data')] && !soEntrevista && <button type="button" class="primario" onClick={() => iniciar(n)}>▶ Iniciar {qtd > 1 ? `a ${n}ª vistoria` : 'diligência'} agora</button>}
       </div>
       <div class="abas-vistoria" role="tablist">
         {Array.from({ length: qtd }, (_, i) => i + 1).map((i) => {
@@ -473,7 +491,7 @@ function Diligencia({ rec, iniciar, pegarGps, gpsMsg }) {
           <button type="button" class="mini" onClick={() => salvar(rec.id, k('Fim'), agoraHM())}>Agora</button></div>
       </div>
       {c[k('Data')] && <EncerrarVistoria rec={rec} k={k} />}
-      <div class="linha2">
+      {!soEntrevista && <><div class="linha2">
         <TF rec={rec} k={k('Local')} label={n > 1 ? 'Local (empresa / unidade) – em branco = o da 1ª vistoria' : 'Local (empresa / unidade)'} />
         <TF rec={rec} k={k('Endereco')} label="Endereço" />
       </div>
@@ -484,19 +502,20 @@ function Diligencia({ rec, iniciar, pegarGps, gpsMsg }) {
       )}
       {n === 1 && c.papel === 'Perito do Juízo' && <TF rec={rec} k="vistoriaIntimacao" label='Comunicação da data às partes (art. 474 do CPC) – ex.: "intimação do evento 52, de 10/10/2026"' />}
       {n === 1 && <EquipamentosCaso rec={rec} titulo="Equipamentos utilizados" />}
+      </>}
       {n > 1 && <p class="dica">Os equipamentos ficam na 1ª vistoria e valem para o caso todo. Medições e fotos ficam nos postos, com a data de cada uma.</p>}
       <details class="opcoes-caso" open={!!String(c[k('Gps')] || c[k('Condicoes')] || '').trim()}>
-        <summary>GPS, condições do dia e áudio da vistoria{String(c[k('Gps')] || '').trim() ? ` · GPS ${c[k('Gps')]}` : ''}</summary>
-        <div class="com-botao"><TF rec={rec} k={k('Gps')} label="Coordenadas GPS" />
+        <summary>{soEntrevista ? 'Áudio e transcrição da entrevista' : 'GPS, condições do dia e áudio da vistoria'}{String(c[k('Gps')] || '').trim() ? ` · GPS ${c[k('Gps')]}` : ''}</summary>
+        {!soEntrevista && <><div class="com-botao"><TF rec={rec} k={k('Gps')} label="Coordenadas GPS" />
           <button type="button" class="mini" onClick={() => pegarGps(n)}><Icone nome="pin" /> GPS</button></div>
         {n === 1 && <HorariosPelasEvidencias rec={rec} />}
-        <TF rec={rec} k={k('Condicoes')} label="Condições do dia (produção normal?, clima, paradas)" area rows={2} />
+        <TF rec={rec} k={k('Condicoes')} label="Condições do dia (produção normal?, clima, paradas)" area rows={2} /></>}
         <AudioVistoria rec={rec} n={n} key={`audio-${n}`} />
         <p class="dica">Para ditar, use o microfone do teclado do tablet. Tudo é gravado automaticamente enquanto você digita.</p>
       </details>
       {gpsMsg && <small class={/^Não/.test(gpsMsg) ? "erro-msg" : "dica"} role="status">{gpsMsg}</small>}
       <div class="linha-botoes">
-        {!/Assistente técnico/i.test(c.papel || '') && <button type="button" class="mini" onClick={termo}><Icone nome="doc" /> Termo de presença da {n}ª vistoria</button>}
+        {!/Assistente técnico/i.test(c.papel || '') && !soEntrevista && <button type="button" class="mini" onClick={termo}><Icone nome="doc" /> Termo de presença da {n}ª vistoria</button>}
         {n > 1 && n === qtd && <button type="button" class="mini perigo" onClick={excluirUltima}>Excluir a {n}ª vistoria</button>}
       </div>
       </div>
@@ -889,8 +908,9 @@ function EmpresaSimilar({ rec }) {
   const [busca, setBusca] = useState('');
   const [vinc, setVinc] = useState('');
   const naoMot = pers.filter((r) => !ehVinculoMotorista(r));
-  if (!naoMot.length) return null;
   const ligados = similaresDoCaso(rec.data);
+  const fechada = naoMot.some((r) => /fechad|extint|baixad|encerrad|n[ãa]o existe mais|inativ|fal[êe]ncia|falid/i.test(`${r.data.notas || ''} ${r.data.fonte || ''} ${r.data.empresa || ''}`));
+  if (!naoMot.length || (!ligados.length && !fechada && !remota(rec.data))) return null;
   const porId = new Map(base.map((r) => [r.id, r]));
   const br = (iso) => String(iso || '').split('-').reverse().join('/');
   const nomeV = (id) => { const r = pers.find((p) => p.id === id); return r ? `${r.data.empresa || 'vínculo'} (${br(r.data.inicio)} a ${br(r.data.fim) || 'atual'})` : 'todo o caso'; };
@@ -1138,10 +1158,10 @@ function EntrevistaVinculos({ rec }) {
       <div class="linha-botoes entre"><h3>Entrevista do segurado – vínculos <span class="contador">{ps.length}</span></h3>
       </div>
       <p class="dica">Toque no vínculo para registrar ou corrigir a entrevista. Vínculo de motorista: veículo da época (e a troca de veículo, se houve), carga, trajetos, jornada, pernoite, horas de condução e os fatores de penosidade. Outros vínculos (indústria, serraria…): atividades, agentes e jornada. As respostas vão direto para o laudo ou o parecer. Os vínculos (empresa e datas) vêm da CTPS/CNIS, na etapa 1. Autos.</p>
-      <div class="regra-caso">
+      {ps.some((r) => ehVinculoMotorista(r)) && <div class="regra-caso">
         <TF rec={rec} k="foraDirecaoH" label="Regra do caso: horas por dia fora da direção (carga, descarga, paradas) – ex.: 5" inputMode="decimal" />
         <small class="dica">Com a regra, o tempo de condução de cada vínculo sem horas digitadas = jornada da entrevista − estas horas (sai no parecer com a explicação).</small>
-      </div>
+      </div>}
       {!ps.length && <p class="vazio">Nenhum vínculo cadastrado. Importe a CTPS/CNIS e a entrevista na etapa 1. Autos, ou gere o "Roteiro de entrevista do motorista" em 4. Petições → Outros documentos do caso.</p>}
       {ps.map((r) => {
         const x = r.data; const mot = ehVinculoMotorista(r); const f = mot ? faltando(x) : faltandoComum(x);
@@ -1157,7 +1177,7 @@ function EntrevistaVinculos({ rec }) {
           </div>
         );
       })}
-      {ps.length > 0 && <ParadigmasDosVinculos rec={rec} />}
+      {ps.some((r) => ehVinculoMotorista(r)) && <ParadigmasDosVinculos rec={rec} />}
     </section>
   );
 }

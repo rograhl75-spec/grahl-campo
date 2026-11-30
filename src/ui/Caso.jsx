@@ -1,4 +1,5 @@
 import { useEffect } from 'preact/hooks';
+import { Component } from 'preact';
 import { db, softDelete, updateFields } from '../db.js';
 import { avisarAlteracao } from '../sync.js';
 import {
@@ -88,17 +89,17 @@ export function Caso({ id, aba }) {
         <a class="proximo-passo" href={`#/caso/${id}/${proxima.k}`}>➜ Próximo passo: <b>{proxima.n}. {proxima.rot}</b> – {proxima.o}</a>
       )}
       {secao && <IrParaSecao id={secao} />}
-      {aba === 'autos' && <>
+      {aba === 'autos' && <ProtegeTela chave={`${rec.id}-autos`}><>
         <Preparacao rec={rec} dadosDoCaso={
           <details id="sec-cadastro" class="secao-etapa largo" open={!rec.data.tipoAtuacao || !rec.data.papel || secao === 'sec-cadastro'}>
             <summary><b>Dados do caso</b> <small class="dica">{resumoCaso(rec.data)}</small></summary>
             <Resumo rec={rec} />
           </details>} />
         <section id="sec-quesitos" class="secao-etapa"><h2 class="titulo-secao">Quesitos</h2><Quesitos rec={rec} /></section>
-      </>}
-      {aba === 'campo' && <Campo rec={rec} />}
-      {aba === 'laudo' && <Documentos rec={rec} modo="laudo" />}
-      {aba === 'peticoes' && <Documentos rec={rec} modo="peticoes" />}
+      </></ProtegeTela>}
+      {aba === 'campo' && <ProtegeTela chave={`${rec.id}-campo`}><Campo rec={rec} /></ProtegeTela>}
+      {aba === 'laudo' && <ProtegeTela chave={`${rec.id}-laudo`}><Documentos rec={rec} modo="laudo" /></ProtegeTela>}
+      {aba === 'peticoes' && <ProtegeTela chave={`${rec.id}-peticoes`}><Documentos rec={rec} modo="peticoes" /></ProtegeTela>}
       {aba === 'antigo' && <Antigo rec={rec} />}
     </div>
   );
@@ -244,4 +245,24 @@ function Antigo({ rec }) {
       </table>
     </section>
   );
+}
+
+// erro numa tela não deixa a página em branco: mostra o aviso com o detalhe (para mandar no print) e o resto do app segue
+class ProtegeTela extends Component {
+  constructor() { super(); this.state = { erro: null }; }
+  componentDidCatch(erro) { console.error(erro); this.setState({ erro }); }
+  componentDidUpdate(ant) { if (ant.chave !== this.props.chave && this.state.erro) this.setState({ erro: null }); }
+  render() {
+    if (this.state.erro) {
+      return (
+        <section class="bloco largo erro-tela">
+          <h3>Esta tela teve um erro e não abriu</h3>
+          <p>Os dados do caso estão salvos. Mande um print desta mensagem para a correção.</p>
+          <pre class="prompt">{`v${__APP_VERSION__} – ${String(this.state.erro?.message || this.state.erro)}`}</pre>
+          <button type="button" onClick={() => this.setState({ erro: null })}>Tentar de novo</button>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
 }

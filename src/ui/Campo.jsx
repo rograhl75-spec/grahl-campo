@@ -28,11 +28,13 @@ import { obterAnexo } from '../sync.js';
 import { DESC_APENDICE, DESC_ANEXO_DOC, LETRAS, tituloSugerido } from '../apendices.js';
 import { lerAnotacao, promptAnotacoes, promptRelatoriosMedicao } from '../notas.js';
 import { lerJsonIA, aplicarIA, faseAvanca, promptRevisaoCampo } from '../aiimport.js';
-import { anexosDosAutos } from './ClaudeDireto.jsx';
 import { pendenciasDoCaso } from '../pendencias.js';
 import { BotoesFoto, Miniaturas, Fotos } from './Fotos.jsx';
 import { Icone } from './Icone.jsx';
-import { FaltaColetar } from './FaltaColetar.jsx';
+import { FaltaColetar, lerRoteiro } from './FaltaColetar.jsx';
+import { roteiroEmTexto } from '../roteiroCampo.js';
+import { pedirRevisao, retomarRevisaoPendente, itensDaRevisao, marcarItemRevisao } from '../revisaoCampo.js';
+import { temClaude } from '../claudeApi.js';
 import { confirmar, avisar } from './dialogo.jsx';
 
 function hojeIso() { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
@@ -43,6 +45,13 @@ export function Campo({ rec }) {
     .filter((r) => !r.deleted).sort((a, b) => (a.data.ordem ?? a.createdAt) - (b.data.ordem ?? b.createdAt)), [rec.id], []);
   const [aberto, setAberto] = useState(null);
   const [gpsMsg, setGpsMsg] = useState('');
+  // revisão do Claude que ficou pendente (sem conexão): roda ao abrir o Campo ou quando a conexão voltar
+  useEffect(() => {
+    const f = () => { retomarRevisaoPendente(rec.id); };
+    f();
+    window.addEventListener('online', f);
+    return () => window.removeEventListener('online', f);
+  }, [rec.id]);
 
   const iniciar = async (n = 1) => {
     const mud = {};
@@ -115,7 +124,7 @@ export function Campo({ rec }) {
 
   return (
     <div class="grade campo-tela">
-      <FaltaColetar rec={rec} />
+      <FaltaColetar rec={rec} extra={<BotaoOQueFalta rec={rec} />} />
       <AnotacoesDiligencia rec={rec} />
       {entrevista && <EntrevistaVinculos rec={rec} />}
 
@@ -457,6 +466,7 @@ function Diligencia({ rec, iniciar, pegarGps, gpsMsg }) {
         <div class="com-botao"><TF rec={rec} k={k('Fim')} label="Término" type="time" />
           <button type="button" class="mini" onClick={() => salvar(rec.id, k('Fim'), agoraHM())}>Agora</button></div>
       </div>
+      {c[k('Data')] && <EncerrarVistoria rec={rec} k={k} />}
       <div class="linha2">
         <TF rec={rec} k={k('Local')} label={n > 1 ? 'Local (empresa / unidade) – em branco = o da 1ª vistoria' : 'Local (empresa / unidade)'} />
         <TF rec={rec} k={k('Endereco')} label="Endereço" />
@@ -722,31 +732,79 @@ function LerMedicoesDosRelatorios({ rec, lista }) {
 // Perícia já feita e laudo por escrever: anotações do Google Keep, Word ou PDF -> instrução para o Claude -> JSON -> caso
 // Revisão da coleta pelo Claude, ainda em campo: o que falta coletar, perguntas, requisitos das medições,
 // inconsistências, quesitos sem elementos e fotos que faltam. A última revisão fica guardada no caso.
+// "Encerrar vistoria": anota o término e pede ao Claude a revisão do que falta, antes de sair do local
+function EncerrarVistoria({ rec, k }) {
+  const [msg, setMsg] = useState('');
+  const encerrar = async () => {
+    if (!String(rec.data[k('Fim')] || '').trim()) await salvar(rec.id, k('Fim'), agoraHM());
+    avisarAlteracao();
+    const r = await pedirRevisao(rec.id, 'encerramento da vistoria');
+    setMsg(r === 'iniciada' ? 'Término anotado. O Claude está revisando a coleta; o resultado aparece em "Revisar a coleta com o Claude", no fim desta tela. Aguarde antes de sair do local.'
+      : r === 'pendente' ? 'Término anotado. Sem conexão: a revisão do Claude roda quando a internet voltar (com o caso aberto no Campo). Confira a faixa "Falta coletar", no topo.'
+        : 'Término anotado. Para a revisão do Claude, configure a chave em Configurações → Claude (API); confira a faixa "Falta coletar", no topo.');
+  };
+  return (
+    <div class="linha-botoes">
+      <button type="button" class="primario" onClick={encerrar}>■ Encerrar vistoria e revisar o que falta</button>
+      {msg && <p class="ok-msg">{msg}</p>}
+    </div>
+  );
+}
+
+// botão da faixa "Falta coletar": pede a revisão do Claude a qualquer momento
+function BotaoOQueFalta({ rec }) {
+  const rod = rec.data.revisaoCampoRodando;
+  const pend = rec.data.revisaoPendente;
+  const [msg, setMsg] = useState('');
+  if (!temClaude()) return null;
+  const pedir = async () => {
+    const r = await pedirRevisao(rec.id, 'pedido do perito');
+    setMsg(r === 'pendente' ? 'Sem conexão: roda quando a internet voltar.' : '');
+  };
+  return (
+    <div class="falta-claude">
+      {rod?.em && Date.now() - new Date(rod.em) < 15 * 60000
+        ? <small>⏳ O Claude está revisando a coleta ({rod.motivo})…</small>
+        : <button type="button" class="mini" onClick={pedir}>🔎 O que falta? (Claude)</button>}
+      {pend?.motivo && !rod?.em && <small class="aviso-txt"> Revisão pendente ({pend.motivo}){pend.erro ? ` – ${pend.erro}` : ' – roda quando houver conexão'}.</small>}
+      {msg && <small class="aviso-txt"> {msg}</small>}
+      {rec.data.revisaoCampo?.em && <small> · última revisão: <a href="#revisao-campo">{new Date(rec.data.revisaoCampo.em).toLocaleString('pt-BR')}</a></small>}
+    </div>
+  );
+}
+
 function RevisaoDaColeta({ rec }) {
-  const [comAutos, setComAutos] = useState(true);
   const [copiado, setCopiado] = useState('');
-  const instrucao = async () => promptRevisaoCampo(rec.id, await pendenciasDoCaso(rec.id).catch(() => []));
+  const instrucao = async () => { const ro = await lerRoteiro(rec.id); return promptRevisaoCampo(rec.id, await pendenciasDoCaso(rec.id).catch(() => []), ro ? roteiroEmTexto(ro) : ''); };
   const copiar = async () => {
     try { await navigator.clipboard.writeText(await instrucao()); setCopiado('✓ Instrução copiada com os dados do caso. Cole no Claude (anexe os autos e os relatórios dos medidores, se quiser).'); }
     catch { setCopiado('Não foi possível copiar.'); }
   };
   const r = rec.data.revisaoCampo;
+  const rod = rec.data.revisaoCampoRodando;
+  const itens = r?.texto ? itensDaRevisao(r.texto) : [];
+  const nItens = itens.filter((x) => x.tipo === 'item').length;
+  const feitos = itens.filter((x) => x.tipo === 'item' && r.feitos?.[x.i]).length;
   return (
-    <section class="bloco largo destaque">
-      <h3>Revisar a coleta com o Claude</h3>
-      <p class="dica">Antes de sair do local: o Claude confere o que foi registrado (cadastro, entrevista, postos, medições, fotos e as pendências do app) contra os autos e os quesitos, e diz o que ainda falta coletar, o que perguntar e o que conferir nas medições. Não redige o laudo nem conclui o enquadramento.</p>
-      <label class="check"><input type="checkbox" checked={comAutos} onChange={(e) => setComAutos(e.currentTarget.checked)} /> Enviar também os autos (reaproveitados do cache, quando já enviados)</label>
+    <section class="bloco largo destaque" id="revisao-campo">
+      <h3>Revisar a coleta com o Claude {nItens > 0 && <span class="contador">{feitos}/{nItens}</span>}</h3>
+      <p class="dica">O Claude confere o que foi registrado (cadastro, entrevista, postos, medições, fotos, o roteiro "Falta coletar" e as pendências do app) contra os autos e os quesitos, e diz o que ainda falta coletar, perguntar ou conferir. Roda sozinho ao importar as anotações e ao encerrar a vistoria; sem internet, roda quando a conexão voltar. Não redige o laudo nem conclui o enquadramento.</p>
       <div class="linha-botoes">
-        <BotaoClaudeDireto rotulo="Revisar a coleta" instrucao={instrucao} maxTokens={16000} permitirArquivos rotuloArquivos="Anexar fotos ou documentos (opcional)"
-          anexos={async () => (comAutos ? anexosDosAutos(rec.id) : [])}
-          onResposta={async (t) => { await updateFields(rec.id, { revisaoCampo: { texto: t, em: new Date().toISOString() } }); avisarAlteracao(); return 'Revisão guardada no caso (abaixo).'; }} />
+        {rod?.em && Date.now() - new Date(rod.em) < 15 * 60000
+          ? <span class="dica">⏳ Revisando ({rod.motivo})…</span>
+          : <button type="button" onClick={() => pedirRevisao(rec.id, 'pedido do perito')} disabled={!temClaude()}>🔎 Revisar a coleta agora</button>}
+        {!temClaude() && <span class="aviso-txt">Configure a chave em <a href="#/config/claude">Configurações → Claude (API)</a>.</span>}
       </div>
       <ModoManual><div class="linha-botoes"><button type="button" class="sec" onClick={copiar}>Copiar instrução</button></div></ModoManual>
       {copiado && <p class="ok-msg">{copiado}</p>}
       {r?.texto && (
         <details open>
-          <summary><b>Última revisão</b> <small class="dica">{new Date(r.em).toLocaleString('pt-BR')}</small></summary>
-          <pre class="transcricao-viva revisao-campo">{r.texto}</pre>
+          <summary><b>Última revisão</b> <small class="dica">{new Date(r.em).toLocaleString('pt-BR')}{r.motivo ? ` · ${r.motivo}` : ''}</small></summary>
+          <div class="revisao-itens">
+            {itens.map((x) => (x.tipo === 'item'
+              ? <label class={`falta-item ${r.feitos?.[x.i] ? 'feito' : ''}`} key={x.i}><input type="checkbox" checked={!!r.feitos?.[x.i]} onChange={(e) => marcarItemRevisao(rec.id, x.i, e.currentTarget.checked)} /><span>{x.t}</span></label>
+              : x.tipo === 'titulo' ? <p class="falta-grupo-tit" key={x.i}><b>{x.t}</b></p> : <p key={x.i}>{x.t}</p>))}
+          </div>
         </details>
       )}
     </section>
@@ -791,7 +849,8 @@ function AnotacoesDiligencia({ rec }) {
     const r = await aplicarIA(rec.id, previa, { substituir: false, criarPeriodos: false });
     if (previa.caso.fase && faseAvanca(rec.data.fase, previa.caso.fase)) await updateFields(rec.id, { fase: previa.caso.fase });
     avisarAlteracao();
-    setMsg(`Aplicado: ${r.campos} campo(s) da diligência, ${r.postos} posto(s), ${r.medicoes} medição(ões), ${r.respostas} resposta(s). Os vínculos foram só completados (nada que você já tinha escrito foi trocado). Confira os postos e as medições abaixo.`);
+    const rev = await pedirRevisao(rec.id, 'importação das anotações');
+    setMsg((rev === 'iniciada' ? 'O Claude está revisando a coleta (resultado em "Revisar a coleta", abaixo). ' : rev === 'pendente' ? 'Sem conexão: a revisão do Claude roda quando a internet voltar. ' : '') + `Aplicado: ${r.campos} campo(s) da diligência, ${r.postos} posto(s), ${r.medicoes} medição(ões), ${r.respostas} resposta(s). Os vínculos foram só completados (nada que você já tinha escrito foi trocado). Confira os postos e as medições abaixo.`);
     setPrevia(null); setJson('');
   };
 

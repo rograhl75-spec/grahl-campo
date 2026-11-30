@@ -771,6 +771,8 @@ REGRAS
 - Dado que já está nas anotações de campo ou na transcrição (frequências, jornada, equipe, serviços, EPI) não é pedido de novo. Se ele ainda não foi lançado no campo próprio do app, junte tudo num único item: "Lançar nos campos do app: …".
 - Seja seletivo: aponte só o que muda a conclusão de um vínculo ou agente, o que a norma exige no laudo ou o que responde a quesito. Nada de "seria bom ter". No máximo 12 itens somando as seções 1 e 2; o que passar disso, omita.
 - Pendência que depende de terceiros e o perito já registrou (documento que o segurado ou o advogado vai enviar) não volta como item.
+- Os campos do app valem sobre os arquivos de anotações: divergência que só existe num arquivo de anotações antigo, quando o campo do app já está certo, não é inconsistência. Numeração de fotos, grafia de marcas em legendas e detalhes de redação que o laudo resolve sozinho não viram item.
+- Pergunta ao segurado que já consta da revisão anterior como aberta (aguardando resposta) não é reformulada: no máximo, uma linha "aguardando resposta do segurado: …".
 
 RESPONDA NESTA ORDEM
 1. ${titulo1} – lista de verificação, do mais importante ao menos importante.
@@ -783,7 +785,7 @@ RESPONDA NESTA ORDEM
 
 FORMATO: cada seção com o título numerado numa linha; cada item numa linha própria começando com "- ", curto (uma ou duas frases), para o perito marcar no celular. Seção sem itens: "- nada a apontar". Sem tabelas e sem negrito.`;
 
-export async function promptRevisaoCampo(caseId, pendencias = [], roteiro = '') {
+export async function promptRevisaoCampo(caseId, pendencias = [], roteiro = '', anterior = '') {
   const { c, texto } = await textoDoCaso(caseId);
   const pend = pendencias.length ? pendencias.map((p) => `- ${p.grupo ? `${p.grupo}: ` : ''}${p.titulo}${p.explicacao ? ` – ${p.explicacao}` : ''}`).join('\n') : '- nenhuma';
   // vistoria já feita (data anterior a hoje): nada de "antes de sair do local"
@@ -800,6 +802,7 @@ ${criteriosPara(c, '', ((await db.records.get('perfil')) || {}).data || {})}
 ---
 ## Pendências do app
 ${pend}
+${anterior ? `\n## Revisão anterior\n${anterior}\n` : ''}
 ${roteiro ? `\n## Roteiro de campo do app (tipo do caso e profissão; [falta] = ainda não coletado)\n${roteiro}\n` : ''}
 ${texto}`;
 }

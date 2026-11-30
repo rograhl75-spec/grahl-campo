@@ -32,8 +32,12 @@ async function salvarAudio({ blob, mime, caseId, n, inicio, fim, recuperado = fa
 }
 
 // a chamada (Meet / WhatsApp Web) é capturada da aba compartilhada, com o áudio, e misturada ao microfone
+// só Chrome e Edge no computador capturam o áudio da aba (Safari e Firefox compartilham a tela sem o som)
 export const podeGravarChamada = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia && typeof MediaRecorder !== 'undefined'
-  && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
+  && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '') && /Chrome|Edg\//.test(navigator.userAgent || '') && !/Firefox/.test(navigator.userAgent || '');
+export const motivoSemGravarChamada = () => (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '')
+  ? 'No celular o navegador não grava o áudio da chamada. Faça a chamada no computador (Chrome ou Edge) – no WhatsApp, dá para transferir a chamada para o WhatsApp Web – ou anote/dite as respostas.'
+  : 'Este navegador não grava o áudio da aba da chamada. Use o Chrome ou o Edge no computador.');
 async function streamDaChamada() {
   const tela = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false }, preferCurrentTab: false, systemAudio: 'include' });
   tela.getVideoTracks().forEach((t) => t.stop());
@@ -47,7 +51,7 @@ async function streamDaChamada() {
   destino.channelCount = 1; // voz: mono (arquivo menor)
   ctx.createMediaStreamSource(new MediaStream(tela.getAudioTracks())).connect(destino);
   if (mic) ctx.createMediaStreamSource(mic).connect(destino);
-  return { stream: destino.stream, extras: [tela, ...(mic ? [mic] : [])], ctx };
+  return { stream: destino.stream, extras: [tela, ...(mic ? [mic] : [])], ctx, semMic: !mic };
 }
 
 export async function iniciarGravacao(caseId, n, { chamada = false } = {}) {
@@ -70,6 +74,7 @@ export async function iniciarGravacao(caseId, n, { chamada = false } = {}) {
   mr.start(10000);
   await pedirTelaLigada();
   avisar();
+  return { semMic: !!(ch && ch.semMic) };
 }
 
 // para e salva; devolve { nome, mb, seg } ou null

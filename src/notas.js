@@ -2,7 +2,7 @@ import { vistoriasDoCaso } from './schema.js';
 // Anotações da diligência já feita (Google Keep, Word, PDF, texto): o app extrai o texto dos arquivos,
 // guarda os originais no caso e monta a instrução para o Claude organizar tudo no formato do app.
 import JSZip from 'jszip';
-import { caseChildren } from './db.js';
+import { db, caseChildren } from './db.js';
 import { FORMATO_DILIGENCIA } from './aiimport.js';
 import { contextoLegal } from './schema.js';
 import { profissaoDoCaso, referenciaProfissao } from './data/profissoes.js';
@@ -77,12 +77,25 @@ export async function lerAnotacao(file) {
 
 // Instrução para o Claude: situação (diligência feita, laudo por escrever), vínculos e postos já cadastrados,
 // e as anotações transcritas
-export async function promptAnotacoes(caso, textos) {
+export async function promptAnotacoes(caso, textos, { entrevista = false } = {}) {
   const c = caso.data;
   const periodos = (await caseChildren(caso.id, 'periodo')).sort((a, b) => String(a.data.inicio).localeCompare(String(b.data.inicio)));
   const postos = await caseChildren(caso.id, 'posto');
   const quesitos = await caseChildren(caso.id, 'quesito');
   const L = [];
+  if (entrevista) {
+    // entrevista com o segurado (à distância ou sem vistoria): o centro são os vínculos, não postos nem medições
+    const perfil = ((await db.records.get('perfil')) || {}).data || {};
+    L.push(`Sou ${perfil.nome || 'o perito'}, responsável pelo ${c.papel || 'parecer'}${c.numero ? ` do processo ${c.numero}` : ''}. JÁ FIZ A ENTREVISTA com o segurado ${c.autorNome || ''} (à distância, sem vistoria no local). Abaixo estão a transcrição da chamada, as anotações (Gemini do Meet, ditado ou texto) e as respostas complementares (áudios de WhatsApp transcritos). Na transcrição, quem faz as perguntas é o perito; quem responde é o segurado.`);
+    L.push(`Organize as informações no formato do meu app:
+- "periodos": um item por vínculo da lista abaixo que a entrevista mencione, com "empresa", "inicio" e "fim" EXATAMENTE como na lista, e TODOS os campos que a entrevista trouxer: cargo, funcao, atividades (o que fazia, passo a passo), local, agentes (máquinas, ruído, calor, poeira, produtos químicos), jornadaSemanal (horário e dias), notas (datas aproximadas, divergências, o que o segurado não lembrou). Vínculo de motorista ou operador: também veiculoTipo, veiculoMarca, veiculoModelo, veiculoAno, grupoVeiculo, carroceria, tipoCarga, carregaDescarrega, cargaDescarga, vias (trajetos), noturnoPernoite, cabine (ar-condicionado, direção, assento), cambio, pausas, pressao (prazos, metas, agendamentos), fisiologicas (sanitário, alimentação, descanso), riscoAcidente, acidenteVinculo, assaltoVinculo, abastecimento, inflamaveis, lavagemManutencao, segundoMotorista, tanqueSuplementar; conducaoH (horas de direção por dia, número) só se o segurado disser; e conducaoBase (de onde veio). Troca de veículo no vínculo: liste os veículos com as datas aproximadas em veiculoModelo e, se a partir de uma data o veículo não tiver similar medido, "soPenosidadeDesde" (dd/mm/aaaa) e "veiculoDepois".
+- Vínculo que a entrevista cita e que NÃO está na lista: inclua mesmo assim, com as datas informadas e "notas": "vínculo citado na entrevista e ausente do cadastro" (o app pergunta se cria).
+- "postos": [] – não crie postos nem medições (não houve vistoria).
+- "diligencia": só vistoriaData, vistoriaInicio, vistoriaFim (se a transcrição ou as anotações trouxerem) e vistoriaNotas (resumo do que ficou pendente); "vistoriaLocal": "Entrevista à distância com o segurado".
+- "quesitos": só se a entrevista responder algum; repita origem, número e texto como na lista.
+- "andamento": fase "Laudo / parecer em elaboração".
+Fidelidade: use só o que foi dito ou anotado. Não invente nem complete com suposições; o que não estiver lá fica vazio. Datas em AAAA-MM-DD e horários em HH:MM.`);
+  } else {
   L.push(`Sou o ${c.papel || 'perito'} no processo ${c.numero || ''}. JÁ REALIZEI A DILIGÊNCIA, mas ainda não escrevi o laudo. Abaixo estão as minhas anotações de campo (Google Keep, Word ou PDF) e, se eu anexar, os relatórios dos medidores e fotos.`);
   L.push(`Organize as anotações no formato do meu app:
 - "diligencia": data, horários de início e fim, local, endereço, presentes (um por linha: nome – função – quem representa), condições da vistoria e demais notas.
@@ -92,6 +105,7 @@ export async function promptAnotacoes(caso, textos) {
 - "quesitos": só se as anotações trouxerem respostas; repita origem, número e texto do quesito como na lista.
 - "andamento": fase "Laudo / parecer em elaboração" e "dataDiligencia".
 Fidelidade: use só o que está nas anotações e nos relatórios anexados. Não invente nem complete com suposições; o que não estiver lá fica vazio. Corrija apenas erros evidentes de digitação. Datas em AAAA-MM-DD e horários em HH:MM.`);
+  }
   // vistorias já cadastradas: o Claude usa a mesma data quando a anotação for da mesma vistoria
   const vs = vistoriasDoCaso(c).filter((x) => x.data);
   if (vs.length) L.push(`VISTORIAS JÁ CADASTRADAS NO APP: ${vs.map((x) => `${x.rotulo} em ${x.data.split('-').reverse().join('/')}`).join('; ')}. Em "diligencia.vistoriaData", use a data da vistoria a que as anotações se referem; uma data nova cria outra vistoria no app.`);

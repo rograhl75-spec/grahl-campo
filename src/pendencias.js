@@ -78,7 +78,7 @@ export async function pendenciasDoCaso(caseId) {
     // paradigma só para o agente sem medição neste processo: o posto que representa o vínculo, com a medição do agente,
     // dispensa o paradigma (vale também o trecho "só penosidade" depois da troca de veículo, que não usa medição)
     const medidoAqui = (re) => dados.postos.filter((ps) => periodosDoPosto(ps, dados).some((x) => x.id === r.id)).some((ps) => dados.medicoes.some((m) => m.data.postoId === ps.id && re.test(m.data.agente || '')));
-    const falta = { paradigmaRuido: !r.data.paradigmaRuido && !medidoAqui(/^Ru[íi]do/i), paradigmaVibracao: !r.data.paradigmaVibracao && !medidoAqui(/corpo inteiro|VCI/i) };
+    const falta = { paradigmaRuido: !r.data.paradigmaRuido && !medidoAqui(/^Ru[íi]do/i), paradigmaVibracao: !r.data.paradigmaVibracao && String(r.data.semVibracao || '') !== 'Sim' && !medidoAqui(/corpo inteiro|VCI/i) };
     if (pos1995 && paradigmasPermitidos(c) && (falta.paradigmaRuido || falta.paradigmaVibracao)) {
       let s = null;
       try { s = await sugerirParaVinculo(r); } catch { s = null; }

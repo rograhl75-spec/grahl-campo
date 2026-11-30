@@ -61,12 +61,13 @@ async function paradigmasAutomaticos(dados) {
   }
   for (const r of dados.periodos) {
     if (r.data.fim && r.data.fim <= '1995-04-28') continue; // categoria profissional: não precisa de medição
-    if (v(r.data.paradigmaRuido) && v(r.data.paradigmaVibracao)) continue;
+    const semVib = v(r.data.semVibracao) === 'Sim';
+    if (v(r.data.paradigmaRuido) && (v(r.data.paradigmaVibracao) || semVib)) continue;
     const s = await sugerirParaVinculo(r);
     r._familia = s.familia; r._criterio = s.criterio;
     const data = { ...r.data };
     if (!v(data.paradigmaRuido) && s.ruido) { data.paradigmaRuido = s.ruido.p.data.codigo; r._autoRuido = true; dados.paradigmas.set(data.paradigmaRuido, s.ruido.p); }
-    if (!v(data.paradigmaVibracao) && s.vibracao) { data.paradigmaVibracao = s.vibracao.p.data.codigo; r._autoVib = true; dados.paradigmas.set(data.paradigmaVibracao, s.vibracao.p); }
+    if (!v(data.paradigmaVibracao) && !semVib && s.vibracao) { data.paradigmaVibracao = s.vibracao.p.data.codigo; r._autoVib = true; dados.paradigmas.set(data.paradigmaVibracao, s.vibracao.p); }
     r.data = data;
   }
 }

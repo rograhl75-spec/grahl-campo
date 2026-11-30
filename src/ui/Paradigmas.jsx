@@ -545,12 +545,14 @@ function Buscar() {
   );
 }
 
-export function ResultadoBusca({ res, onEscolher }) {
+export function ResultadoBusca({ res, onEscolher, atual = {} }) {
   const linha = ({ p, papel }, tipo) => (
     <div class="lixo">
       <div><b>{rotuloParadigma(p)}</b> <span class="etq">{papel}</span><br />
         <small class="suave">{tipo === 'ruido' ? `Lavg ${p.data.lavg || '—'} · jornada do laudo ${p.data.jornadaLaudo || '?'} h` : `arep ${p.data.arep || '—'} · VDVR ${p.data.vdvrLaudo || '—'}`} · {p.data.citacao} · {p.data.situacao}</small></div>
-      {onEscolher && <button type="button" class="mini" onClick={() => onEscolher(tipo, p)}>Usar</button>}
+      {onEscolher && (atual[tipo] === p.data.codigo
+        ? <span class="etq ok">✓ Em uso</span>
+        : <button type="button" class="mini" onClick={() => onEscolher(tipo, p)}>Usar</button>)}
     </div>
   );
   return (

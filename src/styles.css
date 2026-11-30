@@ -521,3 +521,6 @@ details.secao-etapa > .importar-fotos { border: 0; background: var(--cartao); bo
 .falta-item.feito span { color: var(--suave); text-decoration: line-through; }
 .revisao-itens { list-style: none; padding: 0; margin: 6px 0; }
 .falta-claude { padding: 0 14px 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.passos-online { padding-left: 20px; margin: 6px 0; } .passos-online li { margin-bottom: 10px; }
+.perguntas-online { border-top: 1px solid #EADFC2; padding-top: 6px; margin: 8px 0; }
+.entrevista-online .bloco { border: 0; padding: 0; margin: 0; background: none; }

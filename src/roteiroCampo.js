@@ -128,6 +128,23 @@ export function roteiroDoCaso({ c = {}, periodos = [], postos = [], medicoes = [
     add('Roteiro – Motorista / operador', 'mot-veiculo', 'Veículo avaliado: placa, marca, modelo, ano (CRLV ou consulta da placa) e fotos da cabine e do assento', psts.some((p) => v(p.data.placa) || v(p.data.veiculoAvaliado)) || semVistoria);
     add('Roteiro – Motorista / operador', 'mot-rotina', 'Rotina por vínculo: trajetos, pernoite, carga e descarga, pausas, acesso a sanitários', false, { auto: false });
   }
+  // vínculos fora da saúde e fora de motorista (indústria, comércio, rural): roteiro geral do posto, por vínculo;
+  // empresa fechada: testemunhas e empresa similar (sem vistoria possível)
+  const RE_EXTINTA = /fechad|extint|baixad|encerrad|n[ãa]o existe mais|inativ|fal[êe]ncia|falid/i;
+  pers.forEach((r, i) => {
+    if (ehVinculoMotorista(r) || (prof && prof.re.test(`${r.data.cargo || ''} ${r.data.atividades || ''}`))) return;
+    const d = r.data;
+    const nome = `V${i + 1} – ${curto(d.empresa || 'vínculo', 32)} (${br(d.inicio) || '?'} a ${d.fim ? br(d.fim) : 'atual'})`;
+    const G2 = `Roteiro – ${nome}`;
+    add(G2, `ger-${r.id}-proc`, 'Ramo e produto da empresa, setor, função e um dia de trabalho passo a passo', v(d.setor) && (v(d.atividades) || v(d.profissiografia)));
+    add(G2, `ger-${r.id}-ag`, 'Agentes: máquinas próximas (distância e tempo), ruído ("conversava sem gritar?"), calor, poeira, produtos químicos (nome, contato, frequência)', v(d.agentes));
+    add(G2, `ger-${r.id}-epi`, 'EPI: quais, desde quando, ficha de entrega e troca, fiscalização do uso', false, { auto: false });
+    add(G2, `ger-${r.id}-jorn`, 'Jornada, turnos e horas extras', v(d.jornadaSemanal));
+    if (RE_EXTINTA.test(`${d.notas || ''} ${d.fonte || ''} ${d.empresa || ''} ${d.atividades || ''}`)) {
+      add(G2, `ger-${r.id}-test`, 'Empresa fechada: testemunhas do período (nome, função, período comum e contato)', false, { auto: false });
+      add(G2, `ger-${r.id}-sim`, 'Empresa fechada: empresa similar em atividade (mesmo ramo, processo e porte) para avaliação por similaridade; endereço e porte da empresa extinta', false, { auto: false });
+    }
+  });
   const textoAg = [...psts.map((p) => `${p.data.agentes || ''} ${p.data.descricao || ''}`), ...agentes.filter((a) => !a.deleted).map((a) => a.data.nome || ''), ...pers.map((r) => `${r.data.agentes || ''} ${r.data.cargo || ''} ${r.data.atividades || ''}`)].join(' ');
   if (RE_QUIM.test(textoAg) || agentes.some((a) => !a.deleted && /Qu[íi]mico/i.test(v(a.data.tipo)))) {
     add('Agentes químicos', 'quim-rotulos', 'Fotos dos rótulos e das fichas de segurança (FDS) dos produtos usados', fds.some((r) => !r.deleted), { dica: 'Cada FDS cadastrada conta como feita.' });

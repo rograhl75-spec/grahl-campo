@@ -52,3 +52,17 @@ describe('resposta da revisão em itens marcáveis', () => {
     expect(it.filter((x) => x.tipo === 'titulo')).toHaveLength(2);
   });
 });
+
+describe('caso misto: motorista e indústria fechada', () => {
+  it('roteiro geral só no vínculo da indústria, com testemunhas e similaridade', () => {
+    const r = roteiroDoCaso({ c: { papel: 'Perito do Juízo' }, periodos: [
+      R('mot', { empresa: 'Transportes Y', inicio: '2000-01-01', fim: '2010-01-01', cargo: 'Motorista de caminhão' }),
+      R('ind', { empresa: 'Indústria Z', inicio: '1993-09-01', fim: '1995-12-02', notas: 'Empresa fechada; prova por testemunhas' }),
+    ] });
+    const ids = r.itens.map((x) => x.id);
+    expect(ids).toContain('ger-ind-ag');
+    expect(ids).toContain('ger-ind-test');
+    expect(ids).toContain('ger-ind-sim');
+    expect(ids.some((x) => x.startsWith('ger-mot-'))).toBe(false);
+  });
+});

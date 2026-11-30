@@ -518,6 +518,16 @@ async function blobDoAudio(a) {
 async function baixarAudio(a, setMsg) {
   try { baixarArquivo(await blobDoAudio(a), a.data.nome || 'gravacao.webm'); } catch (err) { setMsg(err.message || String(err)); }
 }
+// converte para MP3 no aparelho e baixa (para transcrever no Gemini ou em outro programa)
+async function baixarMp3(a, setMsg) {
+  try {
+    setMsg('Convertendo para MP3… 0 %');
+    const { paraMp3 } = await import('../mp3.js');
+    const mp3 = await paraMp3(await blobDoAudio(a), { onProgresso: (f) => setMsg(`Convertendo para MP3… ${Math.round(f * 100)} %`) });
+    baixarArquivo(mp3, String(a.data.nome || 'gravacao').replace(/\.[^.]+$/, '') + '.mp3');
+    setMsg(`✓ MP3 baixado (${String((mp3.size / 1048576).toFixed(1)).replace('.', ',')} MB).`);
+  } catch (err) { setMsg(`Não foi possível converter: ${err.message || err}`); }
+}
 
 // gravações do caso (entrevista online e vistorias), com ouvir e baixar (para transcrever fora do app)
 function GravacoesDoCaso({ rec }) {
@@ -535,11 +545,12 @@ function GravacoesDoCaso({ rec }) {
         <div class="audio-item" key={a.id}>
           <span><b>{a.data.nome || 'gravação'}</b><br /><small>{a.data.duracaoSeg ? `${mmss(a.data.duracaoSeg)} · ` : ''}{String((Number(a.data.tamanho || 0) / 1048576).toFixed(1)).replace('.', ',')} MB{a.data.soLocal ? ' · só no aparelho em que foi gravada' : ''}</small></span>
           {urls[a.id] ? <audio controls src={urls[a.id]} preload="metadata" /> : <button type="button" class="mini" onClick={() => ouvir(a)}>▶ Ouvir</button>}
-          <button type="button" class="mini" onClick={() => baixarAudio(a, setMsg)}>⬇ Baixar</button>
+          <button type="button" class="mini" onClick={() => baixarMp3(a, setMsg)}>⬇ MP3</button>
+          <button type="button" class="mini sec" onClick={() => baixarAudio(a, setMsg)}>⬇ Original</button>
         </div>
       ))}
-      <small class="dica">Para transcrever: baixe o arquivo e envie ao Gemini (gemini.google.com) ou a outro transcritor, pedindo a transcrição com a identificação de quem fala; depois cole o texto no quadro "Depois", abaixo.</small>
-      {msg && <small class="aviso-txt">{msg}</small>}
+      <small class="dica">Para transcrever: baixe em MP3 e envie ao Gemini (gemini.google.com) ou a outro transcritor, pedindo a transcrição com a identificação de quem fala; depois cole o texto no quadro "Depois", abaixo.</small>
+      {msg && <small class={msg.startsWith('✓') || msg.startsWith('Convertendo') ? 'dica' : 'aviso-txt'}>{msg}</small>}
     </div>
   );
 }
@@ -637,7 +648,8 @@ function AudioVistoria({ rec, n }) {
         <div class="audio-item" key={a.id}>
           <span>{a.data.inicioGravacao ? `${a.data.inicioGravacao} · ` : ''}{a.data.duracaoSeg ? mmss(a.data.duracaoSeg) : ''} · {String((Number(a.data.tamanho || 0) / 1048576).toFixed(1)).replace('.', ',')} MB{a.data.soLocal ? ' · só no aparelho em que foi gravado' : a.data.nuvem === 'recusado' ? ' · não subiu (regras do Storage)' : ''}</span>
           {urls[a.id] ? <audio controls src={urls[a.id]} preload="metadata" /> : <button type="button" class="mini" onClick={() => ouvir(a)}>▶ Ouvir</button>}
-          <button type="button" class="mini" onClick={() => baixarAudio(a, setMsg)}>⬇ Baixar</button>
+          <button type="button" class="mini" onClick={() => baixarMp3(a, setMsg)}>⬇ MP3</button>
+          <button type="button" class="mini sec" onClick={() => baixarAudio(a, setMsg)}>⬇ Original</button>
           <button type="button" class="mini perigo" onClick={() => remover(a)}>✕</button>
         </div>
       ))}

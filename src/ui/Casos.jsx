@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { db, createRecord } from '../db.js';
 import { avisarAlteracao } from '../sync.js';
-import { FASE, NOVO_CASO } from '../schema.js';
+import { FASE, NOVO_CASO, etapaDaFase } from '../schema.js';
 import { dataBR } from '../docx/reports.js';
 import { useLive, ir } from './hooks.js';
 import { usosDaArt, situacaoArt } from '../artUso.js';
@@ -146,7 +146,7 @@ export function Casos() {
               const dias = diasAte(data);
               const [sig, cls] = siglaTipo(c.data);
               return (
-                <a class={`agenda-item ${vencido ? 'vencido' : dias <= 3 ? 'urgente' : dias <= 7 ? 'breve' : ''}`} href={`#/caso/${c.id}/cadastro`}>
+                <a class={`agenda-item ${vencido ? 'vencido' : dias <= 3 ? 'urgente' : dias <= 7 ? 'breve' : ''}`} href={`#/caso/${c.id}/${/dilig|vistoria/i.test(rot) ? 'campo' : /laudo/i.test(rot) ? 'laudo' : /esclarec|manifesta|suplement/i.test(rot) ? 'peticoes' : 'autos'}`}>
                   <div class="agenda-data">
                     <b>{dataBR(data).slice(0, 5)}</b>
                     <small>{vencido ? `vencido há ${-dias} dia${dias === -1 ? '' : 's'}` : dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : `em ${dias} dias`}</small>
@@ -163,7 +163,7 @@ export function Casos() {
       )}
 
       <div class="chips filtros">
-        {['ativos', ...FASE, 'todos'].map((f) => (
+        {['ativos', ...FASE.filter((f) => contagem[f] || fase === f), 'todos'].map((f) => (
           <button type="button" class={`chip ${fase === f ? 'on' : ''}`} onClick={() => setFase(f)}>
             {f === 'ativos' ? 'Em andamento' : f === 'todos' ? 'Todos' : f}
             {f !== 'ativos' && f !== 'todos' && contagem[f] ? <span class="chip-n">{contagem[f]}</span> : null}
@@ -194,7 +194,7 @@ function CartaoCaso({ c }) {
   const [sig, cls, rotTipo] = siglaTipo(d);
   const prox = proximaData(d);
   return (
-    <a class={`cartao ${cls}`} href={`#/caso/${c.id}/cadastro`}>
+    <a class={`cartao ${cls}`} href={`#/caso/${c.id}/${etapaDaFase(d) || 'autos'}`}>
       <div class="cartao-topo">
         <span class={`sigla ${cls}`} title={rotTipo}>{sig}</span>
         <span class="cartao-papel">{papelCurto(d.papel)}</span>

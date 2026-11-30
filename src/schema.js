@@ -243,6 +243,15 @@ export const CAMPOS_ESCLARECIMENTOS = [
 // Quesito suplementar = formulado depois da apresentação do laudo
 export const ehSuplementar = (q) => !!(q && q.data && q.data.suplementar === 'Sim');
 
+// rótulos da síntese no trabalho extrajudicial (não há autos, inicial nem contestação)
+export const ROTULOS_SINTESE_EXTRA = {
+  funcoes: 'Cargos / funções e períodos informados',
+  atividadesAlegadas: 'Atividades informadas (segurado, contratante ou documentos)',
+  agentesAlegados: 'Agentes nocivos / riscos a avaliar',
+  pedidos: 'O que o contratante pediu (objeto do parecer ou laudo)',
+  preliminares: 'Pontos de atenção (documentos, divergências, limitações)',
+  roteiro: 'Roteiro da entrevista ou da vistoria / documentos a pedir',
+};
 export const CAMPOS_SINTESE = [
   ['funcoes', 'Cargos / funções e período alegados', 'area'],
   ['atividadesAlegadas', 'Atividades descritas na inicial', 'area'],
@@ -335,7 +344,6 @@ export const CAMPOS_PPP = [
   ['pppRepresentante', 'Representante legal do emitente (nome)', 'text'],
   ['pppRepresentanteNit', 'Representante legal – NIT / CPF', 'text'],
   ['pppObs', 'Observações do PPP', 'area'],
-  ['modalidade', 'Modalidade da avaliação', 'select', MODALIDADE_AVALIACAO],
   ['docsEmpresa', 'Documentos ambientais da empresa (PGR, LTCAT, PCMSO)', 'select', DOCS_EMPRESA],
   ['fotosAutoria', 'Autoria das fotos (fonte das figuras)', 'select', AUTORIA_FOTOS],
   ['esocialSst', 'Início do eSocial SST do emitente – só se for depois de 01/01/2023 (o PPP em papel cobre os períodos até 31/12/2022)', 'date'],
@@ -447,14 +455,27 @@ export function tituloCaso(d) {
   return nome + contra;
 }
 
-export const NOVO_CASO = {
-  tipoAtuacao: 'Judicial',
-  justica: 'Justiça do Trabalho',
-  materia: 'Trabalhista',
-  papel: 'Perito do Juízo',
-  objeto: [],
-  fase: 'A preparar',
-};
+// caso novo: o tipo de trabalho é escolhido na primeira tela do caso ("Que trabalho é este?")
+export const NOVO_CASO = { objeto: [], fase: 'A preparar' };
+export const MODELOS_TRABALHO = [
+  { rot: 'Perícia judicial – trabalhista', sub: 'insalubridade, periculosidade (Justiça do Trabalho)', d: { tipoAtuacao: 'Judicial', papel: 'Perito do Juízo', justica: 'Justiça do Trabalho', materia: 'Trabalhista', objeto: ['Insalubridade'], modalidade: 'Presencial (vistoria no local de trabalho)' } },
+  { rot: 'Perícia judicial – previdenciária', sub: 'aposentadoria especial, motorista (JF / JEF)', d: { tipoAtuacao: 'Judicial', papel: 'Perito do Juízo', justica: 'Justiça Federal', materia: 'Previdenciária', objeto: ['Aposentadoria especial'], modalidade: 'Presencial (vistoria no local de trabalho)' } },
+  { rot: 'Perícia judicial – servidor público', sub: 'adicional de insalubridade ou periculosidade (Fazenda Pública)', d: { tipoAtuacao: 'Judicial', papel: 'Perito do Juízo', justica: 'Justiça Estadual – Vara da Fazenda Pública', materia: 'Administrativa (servidor)', objeto: ['Adicional (servidor público)'], modalidade: 'Presencial (vistoria no local de trabalho)' } },
+  { rot: 'Assistente técnico', sub: 'do autor ou da empresa, em perícia judicial', d: { tipoAtuacao: 'Judicial', papel: 'Assistente técnico do autor / reclamante', justica: 'Justiça do Trabalho', materia: 'Trabalhista', objeto: ['Insalubridade'], modalidade: 'Presencial (vistoria no local de trabalho)' } },
+  { rot: 'LTCAT + PPP', sub: 'extrajudicial, para o segurado ou a empresa', d: { tipoAtuacao: 'Extrajudicial', papel: 'Laudo extrajudicial (contratante)', objeto: ['LTCAT', 'PPP'], contratadoPor: 'Trabalhador / segurado', modalidade: 'Presencial (vistoria no local de trabalho)' } },
+  { rot: 'Parecer técnico', sub: 'para o segurado ou o advogado (aposentadoria especial, penosidade)', d: { tipoAtuacao: 'Extrajudicial', papel: 'Parecer técnico extrajudicial (segurado / advogado)', objeto: ['Aposentadoria especial'], contratadoPor: 'Trabalhador / segurado', modalidade: 'Remota (entrevista por videoconferência)' } },
+  { rot: 'Laudo de insalubridade / periculosidade', sub: 'extrajudicial, para a empresa ou o trabalhador', d: { tipoAtuacao: 'Extrajudicial', papel: 'Laudo extrajudicial (contratante)', objeto: ['Insalubridade', 'Periculosidade'], contratadoPor: 'Empresa', modalidade: 'Presencial (vistoria no local de trabalho)' } },
+  { rot: 'Acidente do trabalho', sub: 'laudo de acidente (judicial ou extrajudicial)', d: { tipoAtuacao: 'Extrajudicial', papel: 'Laudo extrajudicial (contratante)', objeto: ['Acidente / doença ocupacional'], modalidade: 'Presencial (vistoria no local de trabalho)' } },
+];
+// próximo passo pela fase do caso (o banner do topo e o cartão da tela inicial)
+export function etapaDaFase(c = {}) {
+  const f = c.fase || 'A preparar';
+  if (f === 'A preparar' || f === 'Aguardando depósito dos honorários') return c.papel === 'Perito do Juízo' ? 'peticoes' : 'autos';
+  if (f === 'Diligência agendada') return 'campo';
+  if (f === 'Diligência realizada' || f === 'Laudo / parecer em elaboração') return 'laudo';
+  if (f === 'Aguardando manifestação / esclarecimentos' || f === 'Respondendo quesitos suplementares') return 'peticoes';
+  return '';
+}
 
 // Finalidade do caso: decide qual legislação os documentos e as instruções usam.
 // true = previdenciário (tempo especial); false = trabalhista / servidor; undefined = outro.

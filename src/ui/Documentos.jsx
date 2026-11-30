@@ -88,7 +88,7 @@ export function Documentos({ rec, modo = 'laudo' }) {
   // relatórios dos medidores: só quando o caso tem postos ou medições, ou houve vistoria no local
   const nPostos = useLive(async () => (await db.records.where('[caseId+kind]').equals([rec.id, 'posto']).toArray()).filter((r) => !r.deleted).length, [rec.id], 0);
   const semVistoria = /^(Remota|Entrevista presencial|Documental)/.test(String(c.modalidade || '')) || (/Parecer técnico extrajudicial/i.test(c.papel || '') && !/^Presencial/.test(String(c.modalidade || '')));
-  const comMedicao = nMed > 0 || nPostos > 0 || !semVistoria;
+  const comMedicao = nMed > 0 || nPostos > 0 || (!semVistoria && !/Assistente técnico/i.test(c.papel || ''));
   const quesitos = useLive(async () => {
     const l = (await db.records.where('[caseId+kind]').equals([rec.id, 'quesito']).toArray()).filter((r) => !r.deleted && r.data.suplementar !== 'Sim');
     return { total: l.length, sem: l.filter((r) => !String(r.data.resposta || '').trim()).length, pend: l.filter((r) => /\[\[/.test(r.data.resposta || '')).length };
@@ -124,6 +124,11 @@ export function Documentos({ rec, modo = 'laudo' }) {
         </PassoLaudo>
         <PassoLaudo n={++n} titulo="Conferir o documento" dica="O que ainda sairia em amarelo no Word, agrupado, com o lugar onde completar.">
           {principais.map((d) => <ConferirAmarelo rec={rec} d={d} rotulo={principais.length > 1 ? d.titulo : ''} />)}
+        </PassoLaudo>
+        <PassoLaudo n={++n} titulo={c.tipoAtuacao === 'Extrajudicial' ? 'Entregar ao contratante' : 'Protocolar o laudo'} ok={!!c.laudoData}
+          status={c.laudoData ? `entregue em ${String(c.laudoData).split('-').reverse().join('/')}` : ''}
+          dica={c.tipoAtuacao === 'Extrajudicial' ? 'Depois de enviar o documento assinado: registre a entrega (a fase vai para "Concluído").' : 'Depois de protocolar: registre a data e o evento (a fase vai para "Aguardando manifestação / esclarecimentos").'}>
+          <LaudoEntregue rec={rec} />
         </PassoLaudo>
         <details class="secao-etapa depois-concluido">
           <summary><b>Depois de concluído</b> <small class="dica">levar para a base técnica · mesmo laudo para outro segurado</small></summary>
@@ -361,7 +366,7 @@ function CartaoDoc({ d, ocupado, gerar, contas = [], contaSel, recId, rec, princ
             {contas.map((ct) => <option value={ct.id}>{ct.rotulo}</option>)}
           </select>
         </label>
-      ) : <p class="alerta-txt">Cadastre as contas em Configurações → Meus dados.</p>)}
+      ) : <p class="alerta-txt">Cadastre as contas em <a href="#/config/meus-dados">Configurações → Meus dados</a>.</p>)}
       {d.id === 'agenda' && rec && <DadosAgendamento rec={rec} />}
       {/* anexos (ART etc.): em todo documento principal do passo "Redigir e gerar" e nos que já os usavam */}
       {(principal || ['ltcat', 'laudoprev', 'parprev'].includes(d.id)) && rec && (
@@ -989,6 +994,26 @@ function ItemPendencia({ it, responder }) {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+// registra a entrega / o protocolo do laudo: a data, o evento (judicial) e a fase seguinte
+function LaudoEntregue({ rec }) {
+  const c = rec.data;
+  const extra = c.tipoAtuacao === 'Extrajudicial';
+  const registrar = async () => {
+    const hoje = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    await updateFields(rec.id, { laudoData: c.laudoData || hoje, fase: extra ? 'Concluído' : 'Aguardando manifestação / esclarecimentos' });
+    avisarAlteracao();
+  };
+  return (
+    <div>
+      <div class="linha2">
+        <TF rec={rec} k="laudoData" label={extra ? 'Data da entrega' : 'Data do protocolo'} type="date" />
+        {!extra && <TF rec={rec} k="laudoRefPerito" label="Evento / ID do laudo nos autos" />}
+      </div>
+      <div class="linha-botoes"><button type="button" class={c.laudoData ? 'sec' : 'primario'} onClick={registrar}>✓ {extra ? 'Laudo entregue' : 'Laudo protocolado'}{c.laudoData ? ' – atualizar a fase' : ''}</button></div>
     </div>
   );
 }

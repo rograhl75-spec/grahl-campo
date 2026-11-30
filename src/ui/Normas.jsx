@@ -8,6 +8,10 @@ import { PROFISSOES } from '../data/profissoes.js';
 import { db } from '../db.js';
 import { useLive } from './hooks.js';
 import { RecordList } from './RecordList.jsx';
+import { BotaoClaudeDireto, ModoManual } from './ClaudeDireto.jsx';
+import { guardarAnexo } from '../paradigmas.js';
+import { obterAnexo } from '../sync.js';
+import { PROMPT_LAUDO_POSTOS, lerJsonPostos, incluirPostosDoLaudo } from '../postosBase.js';
 import { avisarAlteracao } from '../sync.js';
 import { entradasDasNotas, CAMPOS_NOTA, incluirNotasSugeridas, CAMPOS_PROFISSAO, CAMPOS_POSTO_MEDIDO, NOTAS_SUGERIDAS } from '../basesUsuario.js';
 
@@ -102,11 +106,67 @@ export function NotasSignatario() {
 // Postos de trabalho medidos (não motorista): referência para casos parecidos
 export function PostosMedidos() {
   return (
+    <>
+    <IncluirLaudoPostos />
     <section class="bloco largo">
       <h3>Postos de trabalho medidos</h3>
       <p class="dica">Postos avaliados nos seus casos (padeiro, soldador, operador de máquina…), com os resultados e as condições da medição. Inclua a partir do caso em Laudo → "Levar para a base técnica". Extrajudicial: sem nomes de pessoas ou empresas na citação.</p>
       <RecordList kind="postoMedido" caseId={null} campos={CAMPOS_POSTO_MEDIDO} titulo="" novo="Adicionar posto"
-        resumo={(r) => [r.data.funcao, r.data.ramo, r.data.dataMedicao, r.data.situacao].filter(Boolean).join(' · ')} />
+        resumo={(r) => [r.data.funcao, r.data.local, r.data.dataMedicao, r.data.situacao].filter(Boolean).join(' · ')} />
+    </section>
+    </>
+  );
+}
+
+// Laudo antigo de empresa que não é de transporte (indústria, reciclagem, comércio, rural): o Claude extrai os postos
+function IncluirLaudoPostos() {
+  const [anexoId, setAnexoId] = useState('');
+  const [nome, setNome] = useState('');
+  const [texto, setTexto] = useState('');
+  const [previa, setPrevia] = useState(null);
+  const [msg, setMsg] = useState('');
+  const anexar = async (e) => {
+    const f = e.currentTarget.files[0]; e.currentTarget.value = '';
+    if (!f) return;
+    setAnexoId(await guardarAnexo(f, 'Laudo antigo – postos de trabalho')); setNome(f.name); avisarAlteracao();
+  };
+  const ler = (t) => { try { setPrevia(lerJsonPostos(t)); setMsg(''); return 'Confira a prévia abaixo e inclua no banco.'; } catch (e) { setPrevia(null); setMsg(`Erro ao ler: ${e.message}`); return ''; } };
+  const incluir = async () => {
+    const r = await incluirPostosDoLaudo(previa, { anexoId, nomeAnexo: nome });
+    avisarAlteracao();
+    setMsg(`✓ ${r.novos} posto(s) incluído(s) em "Postos de trabalho medidos" (situação "Revisar")${r.repetidos ? `; ${r.repetidos} já estava(m) no banco` : ''}. Para usar num caso: Campo → "Empresa similar (base técnica)".`);
+    setPrevia(null); setTexto(''); setAnexoId(''); setNome('');
+  };
+  return (
+    <section class="bloco largo destaque">
+      <h3>Incluir laudo antigo (indústria, reciclagem, comércio, rural)</h3>
+      <ol class="passos">
+        <li>Anexe o PDF do laudo (fica guardado e ligado aos postos incluídos).</li>
+        <li>Envie ao Claude: ele extrai cada posto avaliado, com o processo, as fontes e os resultados.</li>
+        <li>Confira a prévia e inclua no banco.</li>
+      </ol>
+      <div class="linha-botoes">
+        <label class="botao-arquivo">{nome ? `📄 ${nome}` : '1. Anexar PDF do laudo'}<input type="file" accept="application/pdf,.pdf" hidden onChange={anexar} /></label>
+      </div>
+      <BotaoClaudeDireto rotulo="2. Enviar o laudo direto ao Claude" instrucao={PROMPT_LAUDO_POSTOS} maxTokens={32000}
+        anexos={async () => { if (!anexoId) throw new Error('Anexe primeiro o PDF do laudo (passo 1).'); return [{ blob: await obterAnexo(anexoId), nome: nome || 'laudo.pdf', mime: 'application/pdf' }]; }}
+        onResposta={(t) => { setTexto(t); return ler(t); }} />
+      <ModoManual rotulo="Alternativa sem a chave de API">
+        <div class="linha-botoes"><button type="button" class="sec" onClick={async () => { try { await navigator.clipboard.writeText(PROMPT_LAUDO_POSTOS); setMsg('Instrução copiada. Cole no Claude, anexe o PDF e traga a resposta abaixo.'); } catch { setMsg('Selecione o texto da instrução.'); } }}>Copiar instrução</button></div>
+        <details><summary>Ver a instrução</summary><pre class="prompt">{PROMPT_LAUDO_POSTOS}</pre></details>
+        <label class="campo campo-area"><span class="rotulo">Resposta do Claude (JSON)</span>
+          <textarea rows={5} value={texto} onInput={(e) => setTexto(e.currentTarget.value)} placeholder='{"empresa": "...", "postos": [...]}' />
+        </label>
+        <div class="linha-botoes"><button type="button" onClick={() => ler(texto)} disabled={!texto.trim()}>Ler e mostrar prévia</button></div>
+      </ModoManual>
+      {previa && (
+        <div class="previa">
+          <p><b>{previa.empresa || 'Laudo'}</b>{previa.processo ? ` – ${previa.processo}` : ''}: {previa.postos.length} posto(s)</p>
+          <ul>{previa.postos.map((p) => <li><b>{p.funcao || 'posto'}</b>{p.dataMedicao ? ` (${p.dataMedicao})` : ''}{p.ruido ? ` – ruído: ${p.ruido.slice(0, 90)}` : ''}{p.outros ? ` – outros: ${p.outros.slice(0, 90)}` : ''}</li>)}</ul>
+          <div class="linha-botoes"><button type="button" class="primario" onClick={incluir}>Incluir {previa.postos.length} posto(s) no banco</button></div>
+        </div>
+      )}
+      {msg && <p class={msg.startsWith('Erro') ? 'erro-msg' : 'ok-msg'}>{msg}</p>}
     </section>
   );
 }

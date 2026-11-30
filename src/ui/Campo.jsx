@@ -505,6 +505,45 @@ function Diligencia({ rec, iniciar, pegarGps, gpsMsg }) {
 // ---------- Áudio da vistoria: gravação (arquivo) e ditado com transcrição (texto) ----------
 const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
 const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+// áudio do caso: do aparelho ou da nuvem; erro com a explicação de onde ele está
+const MSG_AUDIO_NUVEM = (a) => (a.data.nuvem === 'recusado'
+  ? 'Este áudio não subiu para a nuvem: as regras do Firebase Storage recusaram o arquivo de áudio. Publique as regras novas (firebase/storage.rules) e, no aparelho em que ele foi gravado, toque em "Sincronizar agora". Até lá, ele só abre nesse aparelho.'
+  : 'Este áudio ainda não chegou à nuvem: está no aparelho em que foi gravado, aguardando envio. Abra o app nesse aparelho com internet (Configurações → Nuvem → "Sincronizar agora") e tente de novo.');
+async function blobDoAudio(a) {
+  try { return await obterAnexo(a.id); } catch (err) {
+    if (/object-not-found/.test(String(err.code || err.message))) throw new Error(MSG_AUDIO_NUVEM(a));
+    throw err;
+  }
+}
+async function baixarAudio(a, setMsg) {
+  try { baixarArquivo(await blobDoAudio(a), a.data.nome || 'gravacao.webm'); } catch (err) { setMsg(err.message || String(err)); }
+}
+
+// gravações do caso (entrevista online e vistorias), com ouvir e baixar (para transcrever fora do app)
+function GravacoesDoCaso({ rec }) {
+  const audios = useLive(async () => (await db.records.where('[caseId+kind]').equals([rec.id, 'anexo']).toArray())
+    .filter((r) => !r.deleted && r.data.descricao === DESC_AUDIO).sort((a, b) => b.createdAt - a.createdAt), [rec.id], []);
+  const [urls, setUrls] = useState({});
+  const [msg, setMsg] = useState('');
+  useEffect(() => () => Object.values(urls).forEach((u) => URL.revokeObjectURL(u)), [urls]);
+  if (!audios.length) return null;
+  const ouvir = async (a) => { try { const u = URL.createObjectURL(await blobDoAudio(a)); setUrls((x) => ({ ...x, [a.id]: u })); } catch (err) { setMsg(err.message || String(err)); } };
+  return (
+    <div class="campo gravacoes-caso">
+      <span class="rotulo">Gravações deste caso <span class="contador">{audios.length}</span></span>
+      {audios.map((a) => (
+        <div class="audio-item" key={a.id}>
+          <span><b>{a.data.nome || 'gravação'}</b><br /><small>{a.data.duracaoSeg ? `${mmss(a.data.duracaoSeg)} · ` : ''}{String((Number(a.data.tamanho || 0) / 1048576).toFixed(1)).replace('.', ',')} MB{a.data.soLocal ? ' · só no aparelho em que foi gravada' : ''}</small></span>
+          {urls[a.id] ? <audio controls src={urls[a.id]} preload="metadata" /> : <button type="button" class="mini" onClick={() => ouvir(a)}>▶ Ouvir</button>}
+          <button type="button" class="mini" onClick={() => baixarAudio(a, setMsg)}>⬇ Baixar</button>
+        </div>
+      ))}
+      <small class="dica">Para transcrever: baixe o arquivo e envie ao Gemini (gemini.google.com) ou a outro transcritor, pedindo a transcrição com a identificação de quem fala; depois cole o texto no quadro "Depois", abaixo.</small>
+      {msg && <small class="aviso-txt">{msg}</small>}
+    </div>
+  );
+}
+
 function AudioVistoria({ rec, n }) {
   const c = rec.data;
   const kT = chaveVistoria(n, 'Transcricao');
@@ -575,14 +614,7 @@ function AudioVistoria({ rec, n }) {
   const pararDitado = () => { dit?.parar(); setDit(null); setParcial(''); avisarAlteracao(); };
 
   const ouvir = async (a) => {
-    try { const u = URL.createObjectURL(await obterAnexo(a.id)); setUrls((x) => ({ ...x, [a.id]: u })); } catch (err) {
-      // o arquivo ainda não está na nuvem: ficou no aparelho em que foi gravado
-      if (/object-not-found/.test(String(err.code || err.message))) {
-        setMsg(a.data.nuvem === 'recusado'
-          ? 'Este áudio não subiu para a nuvem: as regras do Firebase Storage recusaram o arquivo de áudio. Publique as regras novas (firebase/storage.rules) e, no aparelho em que ele foi gravado, toque em "Sincronizar agora". Até lá, ele só toca nesse aparelho.'
-          : 'Este áudio ainda não chegou à nuvem: está no aparelho em que foi gravado, aguardando envio. Abra o app nesse aparelho com internet (Configurações → Nuvem → "Sincronizar agora") e tente de novo.');
-      } else setMsg(err.message || String(err));
-    }
+    try { const u = URL.createObjectURL(await blobDoAudio(a)); setUrls((x) => ({ ...x, [a.id]: u })); setMsg(''); } catch (err) { setMsg(err.message || String(err)); }
   };
   const remover = async (a) => {
     if (!await confirmar(`Mover o áudio "${a.data.nome}" para a lixeira?`)) return;
@@ -605,6 +637,7 @@ function AudioVistoria({ rec, n }) {
         <div class="audio-item" key={a.id}>
           <span>{a.data.inicioGravacao ? `${a.data.inicioGravacao} · ` : ''}{a.data.duracaoSeg ? mmss(a.data.duracaoSeg) : ''} · {String((Number(a.data.tamanho || 0) / 1048576).toFixed(1)).replace('.', ',')} MB{a.data.soLocal ? ' · só no aparelho em que foi gravado' : a.data.nuvem === 'recusado' ? ' · não subiu (regras do Storage)' : ''}</span>
           {urls[a.id] ? <audio controls src={urls[a.id]} preload="metadata" /> : <button type="button" class="mini" onClick={() => ouvir(a)}>▶ Ouvir</button>}
+          <button type="button" class="mini" onClick={() => baixarAudio(a, setMsg)}>⬇ Baixar</button>
           <button type="button" class="mini perigo" onClick={() => remover(a)}>✕</button>
         </div>
       ))}
@@ -874,6 +907,7 @@ function EntrevistaOnline({ rec, iniciar }) {
             </div>
           )}
           {msg && <p class={msg.startsWith('✓') ? 'ok-msg' : 'erro-msg'}>{msg}</p>}
+          <GravacoesDoCaso rec={rec} />
         </li>
       </ol>
       {perguntas.length > 0 && (

@@ -29,7 +29,7 @@ const sn = (t) => (/^(Sim|Não)$/.test(v(t)) ? v(t) : '');
 const dia = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 // "10/01/2022" ou "2022-01-10" → ISO
 const isoData = (t) => { const x = v(t); if (/^\d{4}-\d{2}-\d{2}$/.test(x)) return x; const m = x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };
-// marcos do preenchimento (art. 285 da IN 128/2022): EPC dispensado até 13/10/1996; EPI, até 02/12/1998
+// marcos do preenchimento (art. 281, § 4º-A, da IN 128/2022, red. IN 170/2024): EPC dispensado até 13/10/1996; EPI, até 02/12/1998; código GFIP, até 31/12/1998
 const MARCOS_PPP = ['1996-10-13', '1998-12-02'];
 function partirNosMarcos(ini, fim, extra = [], marcosEpi = true) {
   const out = []; let a = ini;
@@ -47,11 +47,12 @@ function juntarIguais(linhas) {
   }
   return out.map((l) => [`${dataBR(l[8])} a ${fimTxt(l[10], l[9])}`, ...l.slice(1, 8)]);
 }
-// eSocial SST: o PPP em papel do empregado, do avulso e do cooperado vai até a véspera da entrada do emitente
+// PPP em papel do empregado, do avulso e do cooperado: períodos até 31/12/2022; a partir de 01/01/2023, o PPP é o
+// eletrônico (S-2240 do eSocial). Emitente que entrou no eSocial SST depois disso: o papel vai até a véspera da entrada
 export function corteEsocial(c, r) {
+  if (!/Empregado|Avulso|cooperad/i.test(categoriaDoVinculo(r))) return '';
   const ini = isoData(c.esocialSst);
-  if (!ini || !/Empregado|Avulso|cooperad/i.test(categoriaDoVinculo(r))) return '';
-  return dia(ini, -1);
+  return ini && ini > '2023-01-01' ? dia(ini, -1) : '2022-12-31';
 }
 
 // vínculos que entram no PPP: a cooperativa emite só os períodos de cooperado; empresa e segurado, todos
@@ -154,7 +155,7 @@ export async function ppp(caseId, dadosProntos) {
   const linhasMed = dentro.flatMap(({ r, idx }) => (av[idx]?.segs || []).flatMap((s) => s.itens.filter((i) => i.sup && !i.categoria && !i.agente && !i.integridade)
     .map((i) => [`${dataBR(s.ini)} a ${fimTxt(r, s.fim)}`, 'F', i.t.split(':')[0], i.t.replace(/^[^:]+:\s*/, '').replace(/\s[>≤].*$/, ''), /Ruído/.test(i.t) ? (s.fim <= '2003-11-18' ? 'NR-15, Anexo 1' : 'NHO-01') : 'NHO', '[[S/N]]', s.fim < '1998-12-03' ? 'Não se aplica' : '[[S/N]]', '—'])));
   // uma linha por janela de exposição, partida em 13/10/1996 (EPC) e 02/12/1998 (EPI): antes desses marcos os campos
-  // não se aplicam (art. 285 da IN 128/2022)
+  // não se aplicam (art. 281, § 4º-A, da IN 128/2022, red. IN 170/2024)
   // Quebras de período só onde algo do formulário muda:
   //  - 05/03/1997 (troca de decreto: código e técnica) – sempre;
   //  - 13/10/1996 e 02/12/1998 (EPC e EPI passam a ser informados) – só quando há EPC ou EPI a declarar (fichas de EPI ou

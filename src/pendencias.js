@@ -217,12 +217,7 @@ export async function pendenciasDoCaso(caseId) {
       itens.push({ id: 'fotosAutoria', grupo: g, rec: caseId, campo: 'fotosAutoria', tipo: 'escolha', valor: '', opcoes: AUTORIA_FOTOS.map((x) => ({ valor: x, rotulo: x })),
         titulo: 'Autoria das fotos', explicacao: 'Vai na fonte das figuras ("Fonte: fotos fornecidas pelo segurado"). Fotos importadas de arquivo não saem com a data e o GPS da importação.' });
     }
-    // eSocial SST: o PPP em papel do empregado ou do cooperado vai só até a véspera da entrada do emitente no eSocial
-    const comS2240 = dados.periodos.some((r) => /Empregado|Avulso|cooperad/i.test(categoriaDoVinculo(r)) && (!r.data.fim || r.data.fim > '2021-10-13'));
-    if (comS2240 && !String(c.esocialSst || '').trim() && !/Pr[oó]prio/.test(c.pppEmitente || '')) {
-      itens.push({ id: 'esocialSst', grupo: g, rec: caseId, campo: 'esocialSst', tipo: 'texto', valor: '',
-        titulo: 'Início do eSocial SST do emitente (dd/mm/aaaa)', explicacao: 'O PPP em papel vai até a véspera; depois, o PPP é o eletrônico (evento S-2240), de responsabilidade do emitente. Grupo 1: 13/10/2021; grupos 2 e 3: 10/01/2022; grupo 4: 11/01/2023. Contribuinte individual não tem S-2240.' });
-    }
+    // PPP em papel: períodos até 31/12/2022 (eletrônico a partir de 01/01/2023); a data do eSocial SST do emitente é opcional
     dados.periodos.forEach((r, i) => {
       if (String(r.data.categoriaSegurado || '').trim()) return;
       itens.push({ id: `cat-${r.id}`, grupo: g, rec: r.id, campo: 'categoriaSegurado', tipo: 'escolha', valor: '', opcoes: CATEGORIAS_SEGURADO.map((x) => ({ valor: x, rotulo: x })),

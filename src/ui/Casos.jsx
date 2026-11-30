@@ -37,7 +37,8 @@ export function papelCurto(p) {
   if (p === 'Perito do Juízo') return 'Perito';
   if (/autor/i.test(p || '')) return 'Assist. autor';
   if (/réu/i.test(p || '')) return 'Assist. réu';
-  return 'Extrajudicial';
+  if (/Parecer/i.test(p || '')) return 'Parecer';
+  return 'Laudo extrajudicial';
 }
 
 const somaDias = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -202,7 +203,7 @@ function CartaoCaso({ c }) {
       </div>
       <div class="cartao-autor">{d.autorNome || d.contratante || 'Caso sem nome'}</div>
       {d.reuNome && <div class="cartao-reu">× {d.reuNome}</div>}
-      <div class="cartao-proc">{d.numero || 'sem número'}</div>
+      <div class="cartao-proc">{d.tipoAtuacao === 'Extrajudicial' ? (d.objeto || []).join(' · ') || 'extrajudicial' : d.numero || 'sem número'}</div>
       {d.juizo && <div class="cartao-juizo">{d.juizo}</div>}
       <div class="cartao-rodape">
         {prox ? <span class={prox[2] || diasAte(prox[1]) <= 7 ? 'data-alerta' : ''}>{prox[2] ? '⚠ ' : ''}{prox[0]}{prox[2] ? ' vencido' : ''}: <b>{dataBR(prox[1])}</b></span> : <span class="suave">Sem data marcada</span>}

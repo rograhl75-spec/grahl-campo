@@ -534,3 +534,11 @@ details.secao-etapa > .importar-fotos { border: 0; background: var(--cartao); bo
 .trabalho small { color: var(--suave); font-weight: 400; }
 @media (max-width: 760px) { .topo { position: static; } .abas.etapas { top: 0; } .falta-coletar { top: 54px; } }
 .abas:not(.etapas) { flex-wrap: wrap; }
+/* Honorários no celular/tablet: cada processo vira um cartão */
+@media (max-width: 900px) {
+  .hon-cartoes thead { display: none; }
+  .hon-cartoes, .hon-cartoes tbody, .hon-cartoes tr, .hon-cartoes td { display: block; width: 100%; }
+  .hon-cartoes tr { border: 1px solid var(--borda); border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; background: #fff; }
+  .hon-cartoes td { border: 0; padding: 3px 0; text-align: left !important; }
+  .hon-cartoes td[data-l]:not([data-l=""])::before { content: attr(data-l) ": "; font-weight: 600; color: var(--suave); font-size: .8rem; }
+}

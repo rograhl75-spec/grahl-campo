@@ -115,7 +115,7 @@ export function Preparacao({ rec, dadosDoCaso = null }) {
       <ImportarIA rec={rec} abertoInicial={vazio} />
       <h2 class="largo subtitulo-etapa">Conferência dos dados extraídos</h2>
       {dadosDoCaso}
-      <Duplicados rec={rec} />
+      <details class="secao-etapa largo"><summary><b>Procurar dados repetidos</b> <small class="dica">depois de uma segunda extração dos autos</small></summary><Duplicados rec={rec} /></details>
       <section class="bloco largo">
         <h3>{extraJ ? 'Síntese do caso' : 'Síntese dos autos'}</h3>
         <CamposCompactos rec={rec} campos={sintese} sempre={['funcoes', 'agentesAlegados', 'pedidos']} />
@@ -134,14 +134,15 @@ export function Preparacao({ rec, dadosDoCaso = null }) {
           resumo={(r) => [r.data.tipo, r.data.nome, r.data.vinculos && `vínculos ${r.data.vinculos}`,
             [r.data.resAte97 && `até 1997: ${r.data.resAte97}`, r.data.resDesde97 && `desde 1997: ${r.data.resDesde97}`].filter(Boolean).join(' / ')].filter(Boolean).join(' · ')} />
       )}
+      {/* produtos químicos: lista, produto representativo e ficha da FDS pelo Claude num bloco só (aberto quando há produtos) */}
+      <details class="secao-etapa largo" open={nFds > 0}>
+        <summary><b>Produtos químicos (FDS)</b> <span class="contador">{nFds}</span> <small class="dica">fichas das FDS, produto representativo e leitura da FDS pelo Claude</small></summary>
       <RecordList kind="fds" largo caseId={rec.id} campos={CAMPOS_FDS} titulo="Produtos químicos – fichas das FDS (uma por produto)" novo="Adicionar produto"
         inicial={{ situacao: 'A conferir' }} compacto vazio="Nenhum produto. Cadastre os produtos químicos do caso ou peça ao Claude a ficha da FDS (abaixo)."
         resumo={(r) => [r.data.nome, r.data.fabricante, r.data.revisao && (/^(FDS|FISPQ)\b/i.test(r.data.revisao) ? r.data.revisao : `FDS ${r.data.revisao}`), componentesDoTexto(r.data.s3Componentes).length && `${componentesDoTexto(r.data.s3Componentes).length} componente(s)`,
           r.data.fonteFds, r.data.situacao !== 'Conferido' && 'a conferir'].filter(Boolean).join(' · ')} />
       <IncluirRepresentativo rec={rec} />
-      <details class="secao-etapa largo" open={nFds > 0}>
-        <summary><b>Ficha da FDS pelo Claude</b> <small class="dica">produtos químicos: lê a FDS anexada ou pesquisa a do fabricante</small></summary>
-        <PesquisarFds rec={rec} />
+      <PesquisarFds rec={rec} />
       </details>
       <RecordList kind="documento" largo caseId={rec.id} campos={CAMPOS_DOC} titulo="Documentos técnicos analisados" novo="Adicionar documento" limite={5}
         resumo={(r) => [r.data.tipo, r.data.identificacao].filter(Boolean).join(' – ')} />

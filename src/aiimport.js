@@ -760,9 +760,11 @@ RESPONDA NESTA ORDEM
 4. Inconsistências entre os autos, a entrevista, as medições e o cadastro (datas, funções, setores, produtos, EPI).
 5. Quesitos ainda sem elementos para resposta (número e o que falta).
 6. Fotos que faltam (agentes, EPC/EPI, máquinas, produtos e rótulos, local).
-7. Avaliação geral da coleta: para cada vínculo/posto, "suficiente" ou "insuficiente", em uma linha, com o motivo.`;
+7. Avaliação geral da coleta: para cada vínculo/posto, "suficiente" ou "insuficiente", em uma linha, com o motivo.
 
-export async function promptRevisaoCampo(caseId, pendencias = []) {
+FORMATO: cada seção com o título numerado numa linha; cada item numa linha própria começando com "- ", curto (uma ou duas frases), para o perito marcar no celular. Seção sem itens: "- nada a apontar". Sem tabelas e sem negrito.`;
+
+export async function promptRevisaoCampo(caseId, pendencias = [], roteiro = '') {
   const { c, texto } = await textoDoCaso(caseId);
   const pend = pendencias.length ? pendencias.map((p) => `- ${p.grupo ? `${p.grupo}: ` : ''}${p.titulo}${p.explicacao ? ` – ${p.explicacao}` : ''}`).join('\n') : '- nenhuma';
   return `${INSTR_REVISAO_CAMPO}
@@ -772,7 +774,7 @@ ${criteriosPara(c, '', ((await db.records.get('perfil')) || {}).data || {})}
 ---
 ## Pendências do app
 ${pend}
-
+${roteiro ? `\n## Roteiro de campo do app (tipo do caso e profissão; [falta] = ainda não coletado)\n${roteiro}\n` : ''}
 ${texto}`;
 }
 

@@ -39,7 +39,7 @@ export function App() {
       <header class="topo">
         <a class="marca" href="#/" title="Casos">
           <img src={`${import.meta.env.BASE_URL}logo-sm.png`} alt="GRAHL" />
-          <span class="marca-txt">Campo<small>Perícias</small></span>
+          <span class="marca-txt">Campo<small>Perícias · v{__APP_VERSION__}</small></span>
         </a>
         <nav>
           <a href="#/" class={partes[0] === '' || partes[0] === 'caso' || partes[0] === 'honorarios' ? 'ativo' : ''}>Casos</a>

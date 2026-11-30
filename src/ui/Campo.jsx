@@ -5,7 +5,7 @@ import { horasDia } from '../calc.js';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { termoPresenca } from '../docx/modelos2.js';
 import { baixarArquivo } from '../backup.js';
-import { podeGravarChamada, iniciarGravacao, pararGravacao as pararGravador, ouvir as ouvirGravador, estado as estadoGravador } from '../gravador.js';
+import { podeGravarChamada, motivoSemGravarChamada, iniciarGravacao, pararGravacao as pararGravador, ouvir as ouvirGravador, estado as estadoGravador } from '../gravador.js';
 import { db, createRecord, softDelete, updateFields } from '../db.js';
 import { avisarAlteracao } from '../sync.js';
 import { CAMPOS_POSTO, AGENTES_MEDICAO, contextoLegal, camposDoPosto } from '../schema.js';
@@ -36,7 +36,7 @@ import { FaltaColetar, lerRoteiro } from './FaltaColetar.jsx';
 import { roteiroEmTexto } from '../roteiroCampo.js';
 import { similaresDoCaso, vincularSimilar, desvincularSimilar } from '../postosBase.js';
 import { pedirRevisao, retomarRevisaoPendente, itensDaRevisao, marcarItemRevisao } from '../revisaoCampo.js';
-import { temClaude } from '../claudeApi.js';
+import { temClaude, perguntarClaude } from '../claudeApi.js';
 import { confirmar, avisar } from './dialogo.jsx';
 
 function hojeIso() { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
@@ -55,11 +55,13 @@ export function Campo({ rec }) {
     return () => window.removeEventListener('online', f);
   }, [rec.id]);
 
-  const iniciar = async (n = 1) => {
+  const iniciar = async (n = 1, { remoto = false } = {}) => {
     const mud = {};
     const k = (campo) => chaveVistoria(n, campo);
     if (!rec.data[k('Data')]) mud[k('Data')] = hojeIso();
     if (!rec.data[k('Inicio')]) mud[k('Inicio')] = agoraHM();
+    // entrevista à distância: só data e hora (sem GPS, sem local da empresa e sem mudar a fase – muda ao concluir)
+    if (remoto) { await updateFields(rec.id, mud); avisarAlteracao(); return; }
     // o INSS não é local de vistoria: no previdenciário, a empresa vem do vínculo (escolha na Diligência)
     if (n === 1 && !rec.data.vistoriaLocal && rec.data.reuNome && !reuEhInss(rec.data)) mud.vistoriaLocal = rec.data.reuNome;
     if (['A preparar', 'Diligência agendada', '', undefined].includes(rec.data.fase)) mud.fase = 'Diligência realizada';
@@ -544,10 +546,19 @@ async function transcreverGravacao(a, setMsg) {
   try {
     const { temGemini, transcreverAudio } = await import('../gemini.js');
     if (!temGemini()) { setMsg('Configure a chave do Gemini em Configurações → Gemini (transcrição).'); return; }
-    setMsg('Convertendo para MP3… 0 %');
-    const { paraMp3 } = await import('../mp3.js');
-    const mp3 = await paraMp3(await blobDoAudio(a), { onProgresso: (f) => setMsg(`Convertendo para MP3… ${Math.round(f * 100)} %`) });
-    const r = await transcreverAudio(mp3, { nome: String(a.data.nome || 'gravacao').replace(/\.[^.]+$/, '') + '.mp3', onEtapa: setMsg });
+    const original = await blobDoAudio(a);
+    // formatos que o Gemini aceita direto (MP3, OGG/Opus do WhatsApp, WAV, FLAC, AAC): vão sem conversão
+    const tipo = String(original.type || a.data.tipo || '').toLowerCase();
+    let audio = original, nome = a.data.nome || 'gravacao';
+    if (!/mpeg|mp3|ogg|opus|wav|flac|aac/.test(tipo) && !/\.(mp3|ogg|opus|wav|flac|aac)$/i.test(nome)) {
+      setMsg('Convertendo para MP3… 0 %');
+      const { paraMp3 } = await import('../mp3.js');
+      audio = await paraMp3(original, { onProgresso: (f) => setMsg(`Convertendo para MP3… ${Math.round(f * 100)} %`) });
+      nome = String(nome).replace(/\.[^.]+$/, '') + '.mp3';
+    } else if (!tipo) audio = new Blob([original], { type: /\.opus$|\.ogg$/i.test(nome) ? 'audio/ogg' : /\.wav$/i.test(nome) ? 'audio/wav' : /\.flac$/i.test(nome) ? 'audio/flac' : /\.aac$/i.test(nome) ? 'audio/aac' : 'audio/mpeg' });
+    const caso = await db.records.get(a.caseId);
+    const perfil = ((await db.records.get('perfil')) || {}).data || {};
+    const r = await transcreverAudio(audio, { nome, onEtapa: setMsg, perito: perfil.nome || '', segurado: caso?.data?.autorNome || '' });
     await updateFields(a.id, { transcricao: r.texto, transcritoEm: new Date().toISOString(), transcritoPor: r.modelo });
     avisarAlteracao();
     setMsg(`✓ Transcrição pronta (${r.modelo})${r.cortado ? ' – ATENÇÃO: a resposta foi cortada no limite de tamanho; confira o fim' : ''}. Ela já entra nas anotações enviadas ao Claude.`);
@@ -571,11 +582,21 @@ function GravacoesDoCaso({ rec }) {
   const [urls, setUrls] = useState({});
   const [msg, setMsg] = useState('');
   useEffect(() => () => Object.values(urls).forEach((u) => URL.revokeObjectURL(u)), [urls]);
-  if (!audios.length) return null;
   const ouvir = async (a) => { try { const u = URL.createObjectURL(await blobDoAudio(a)); setUrls((x) => ({ ...x, [a.id]: u })); } catch (err) { setMsg(err.message || String(err)); } };
+  // áudios de fora do app: respostas por WhatsApp (.opus/.ogg), gravação do celular (.m4a), gravação do Meet (.mp4)
+  const importar = async (e) => {
+    const arqs = [...e.currentTarget.files]; e.currentTarget.value = '';
+    for (const f of arqs) {
+      const id = await guardarAnexo(f, DESC_AUDIO, rec.id);
+      await updateFields(id, { vistoria: '1', origem: 'importado', tipo: f.type || '' });
+    }
+    avisarAlteracao();
+    setMsg(arqs.length ? `✓ ${arqs.length} áudio(s) importado(s). Toque em "📝 Transcrever com o Gemini" em cada um.` : '');
+  };
   return (
     <div class="campo gravacoes-caso">
       <span class="rotulo">Gravações deste caso <span class="contador">{audios.length}</span></span>
+      <label class="botao-arquivo mini">＋ Importar áudio (WhatsApp, celular, Meet)<input type="file" multiple hidden accept="audio/*,video/mp4,.opus,.ogg,.m4a,.mp3,.wav,.aac,.flac" onChange={importar} /></label>
       {audios.map((a) => (
         <div class="audio-item" key={a.id}>
           <span><b>{a.data.nome || 'gravação'}</b><br /><small>{a.data.duracaoSeg ? `${mmss(a.data.duracaoSeg)} · ` : ''}{String((Number(a.data.tamanho || 0) / 1048576).toFixed(1)).replace('.', ',')} MB{a.data.soLocal ? ' · só no aparelho em que foi gravada' : ''}</small></span>
@@ -972,17 +993,27 @@ function EntrevistaOnline({ rec, iniciar }) {
   };
   const link = String(c.entrevistaLink || '').trim();
   const abrir = () => { const u = /^https?:/i.test(link) ? link : /^\+?[\d\s()-]{8,}$/.test(link) ? `https://wa.me/${link.replace(/\D/g, '')}` : `https://${link}`; window.open(u, '_blank', 'noopener'); };
-  const comecar = async () => { if (!c.vistoriaData) await iniciar(1); };
+  const comecar = async () => { if (!c.vistoriaData) await iniciar(1, { remoto: true }); };
   const gravarChamada = async () => {
     setMsg('');
     if (!await confirmar('Avise o segurado de que a entrevista será gravada. Na janela que abrir, escolha a ABA da chamada (Meet ou WhatsApp Web) e marque "Compartilhar áudio da guia". Começar?')) return;
-    try { await comecar(); await iniciarGravacao(rec.id, 1, { chamada: true }); setSeg(0); } catch (e) { setMsg(`Não foi possível gravar a chamada: ${e.message || e}`); }
+    try {
+      await comecar(); const g = await iniciarGravacao(rec.id, 1, { chamada: true }); setSeg(0);
+      if (g?.semMic) setMsg('Atenção: o microfone não foi liberado – só a voz do segurado está sendo gravada. Libere o microfone no navegador e grave de novo, se quiser as perguntas na gravação.');
+    } catch (e) { setMsg(`Não foi possível gravar a chamada: ${e.message || e}`); }
   };
   const parar = async () => {
     const r = await pararGravador(); avisarAlteracao();
-    setMsg(r ? `✓ Gravação da chamada salva no caso (${Math.round(r.seg / 60)} min).` : 'A gravação ficou vazia.');
+    setMsg(r ? `✓ Gravação da chamada salva no caso (${mmss(r.seg)}).` : 'A gravação ficou vazia.');
   };
   const sair = async () => { await updateFields(rec.id, { entrevistaOnline: '' }); avisarAlteracao(); };
+  // antes da chamada: a lista de documentos para o segurado mandar (WhatsApp com o número do campo acima, ou copiada)
+  const pedirDocs = async () => {
+    const txt = `Olá${c.autorNome ? `, ${String(c.autorNome).split(' ')[0]}` : ''}! Para a avaliação, por favor me envie por aqui:\n- Extrato do CNIS (app Meu INSS → "Extrato de contribuição (CNIS)", em PDF);\n- Fotos de todas as páginas da Carteira de Trabalho com registros e anotações (e a CTPS digital, se houver vínculo recente);\n- PPP e laudos que a empresa tiver entregado;\n- Se foi motorista: fotos ou documentos dos veículos de cada época (CRLV, placa, modelo).\nObrigado!`;
+    const num = link.replace(/\D/g, '');
+    if (num.length >= 10 && !/^https?:/i.test(link)) { window.open(`https://wa.me/${num.length <= 11 ? `55${num}` : num}?text=${encodeURIComponent(txt)}`, '_blank', 'noopener'); return; }
+    try { await navigator.clipboard.writeText(txt); setMsg('✓ Mensagem com a lista de documentos copiada: cole no WhatsApp do segurado.'); } catch { setMsg(txt); }
+  };
   return (
     <section class="bloco largo destaque entrevista-online">
       <div class="linha-botoes entre">
@@ -994,8 +1025,10 @@ function EntrevistaOnline({ rec, iniciar }) {
           <div class="com-botao"><TF rec={rec} k="entrevistaLink" label="Link do Meet ou número do WhatsApp" />
             <button type="button" class="mini" disabled={!link} onClick={abrir}>Abrir</button></div>
           <small class="dica">No Meet: Atividades → ligue "Tomar notas com o Gemini" e a Transcrição. Avise o segurado de que a conversa será transcrita.</small>
+          <div class="linha-botoes"><button type="button" class="mini sec" onClick={pedirDocs}>📄 Pedir documentos ao segurado (WhatsApp)</button></div>
         </li>
-        <li><b>Durante:</b> faça as perguntas abaixo e marque o que for respondido. Antes de desligar, toque em "🔎 O que falta? (Claude)", na faixa do topo.
+        <li><b>Durante:</b> faça as perguntas abaixo e marque o que for respondido.{temClaude() ? ' Antes de desligar, toque em "🔎 O que falta? (Claude)", na faixa do topo.' : ''}
+          {!podeGravarChamada() && <small class="dica"> {motivoSemGravarChamada()}</small>}
           {podeGravarChamada() && (
             <div class="linha-botoes">
               {!gravando ? <button type="button" class="sec" onClick={gravarChamada}>⏺ Gravar a chamada (áudio da aba + microfone)</button>
@@ -1025,6 +1058,10 @@ function EntrevistaOnline({ rec, iniciar }) {
 }
 
 function AnotacoesDiligencia({ rec, meet = false }) {
+  // entrevista sem vistoria no local: a instrução do Claude é a de entrevista (vínculos), sem postos nem medições
+  const entrevista = meet || /^(Remota|Entrevista presencial|Documental)/.test(String(rec.data.modalidade || '')) || (ehParecerTecnico(rec.data) && !/^Presencial/.test(String(rec.data.modalidade || '')));
+  const [criarNovos, setCriarNovos] = useState(false);
+  const [etapas, setEtapas] = useState([]); // passos do "Concluir entrevista"
   const [aberto, setAberto] = useState(meet);
   const [textos, setTextos] = useState([]); // {nome, texto, aviso}
   const [colado, setColado] = useState('');
@@ -1063,22 +1100,56 @@ function AnotacoesDiligencia({ rec, meet = false }) {
         try { const b = await obterAnexo(g.id); arquivos.push(await lerAnotacao(new File([b], g.data.nome || 'anotacoes', { type: b.type }))); } catch { /* arquivo indisponível neste aparelho */ }
       }
     }
-    return [...transcricoes.map((a) => ({ nome: `Transcrição (Gemini) da gravação ${a.data.nome || ''}`, texto: a.data.transcricao })), ...vist, ...arquivos, ...(colado.trim() ? [{ nome: meet ? 'Anotações do Gemini / transcrição do Google Meet da entrevista online do segurado' : 'Texto colado (Google Keep / outro)', texto: colado.trim() }] : [])];
+    const trs = (await db.records.where('[caseId+kind]').equals([rec.id, 'anexo']).toArray()).filter((r) => !r.deleted && r.data.descricao === DESC_AUDIO && String(r.data.transcricao || '').trim());
+    return [...trs.map((a) => ({ nome: `Transcrição (Gemini) da gravação ${a.data.nome || ''}${a.data.origem === 'importado' ? ' (áudio importado – resposta complementar)' : ''}`, texto: a.data.transcricao })), ...vist, ...arquivos, ...(colado.trim() ? [{ nome: meet ? 'Anotações do Gemini / transcrição do Google Meet da entrevista online do segurado' : 'Texto colado (Google Keep / outro)', texto: colado.trim() }] : [])];
   };
   const copiar = async () => {
     const lista = await todos();
     if (!lista.length) { setErro('Anexe um arquivo ou cole o texto das anotações.'); return; }
-    const p = await promptAnotacoes(rec, lista);
+    const p = await promptAnotacoes(rec, lista, { entrevista });
     try { await navigator.clipboard.writeText(p); setMsg('Instrução copiada com as anotações. Cole numa conversa nova no Claude (anexe também os relatórios dos medidores e as imagens, se houver) e traga a resposta para o campo abaixo.'); }
     catch (err) { setErro('Não foi possível copiar automaticamente.'); }
   };
   const ler = () => { setErro(''); try { setPrevia(lerJsonIA(json)); } catch (err) { setPrevia(null); setErro(err.message); } };
+  // "Concluir entrevista": para a gravação, anota o término, transcreve o que falta, envia tudo ao Claude e mostra a prévia
+  const concluir = async () => {
+    setErro(''); setMsg('');
+    const passos = [];
+    const marca = (t, st = '⏳') => { const i = passos.findIndex((p) => p.t === t); if (i >= 0) passos[i].st = st; else passos.push({ t, st }); setEtapas([...passos]); };
+    try {
+      marca('1. Parar a gravação e anotar o término');
+      const g = estadoGravador();
+      if (g.gravando && g.caseId === rec.id) await pararGravador();
+      if (!String(rec.data.vistoriaFim || '').trim()) await updateFields(rec.id, { vistoriaFim: agoraHM() });
+      avisarAlteracao(); marca('1. Parar a gravação e anotar o término', '✓');
+      const audios = (await db.records.where('[caseId+kind]').equals([rec.id, 'anexo']).toArray()).filter((r) => !r.deleted && r.data.descricao === DESC_AUDIO && !String(r.data.transcricao || '').trim());
+      const { temGemini } = await import('../gemini.js');
+      if (audios.length && temGemini()) {
+        for (const a of audios) {
+          marca(`2. Transcrever ${a.data.nome || 'gravação'}`);
+          let falhou = '';
+          await transcreverGravacao(a, (m) => { if (/^Não foi possível/.test(m)) falhou = m; });
+          marca(`2. Transcrever ${a.data.nome || 'gravação'}`, falhou ? `⚠ ${falhou}` : '✓');
+        }
+      } else if (audios.length) marca('2. Transcrever as gravações', '⚠ sem a chave do Gemini (Configurações → Gemini): transcreva fora do app e cole o texto abaixo');
+      if (!temClaude()) { marca('3. Enviar ao Claude', '⚠ sem a chave do Claude: use "Copiar instrução (claude.ai)" e cole a resposta abaixo'); return; }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) { marca('3. Enviar ao Claude', '⚠ sem internet: toque de novo em "Concluir entrevista" quando a conexão voltar'); return; }
+      const lista = await todos();
+      if (!lista.length) { marca('3. Enviar ao Claude', '⚠ nada para enviar: grave, importe um áudio, anexe as anotações do Gemini ou cole o texto'); return; }
+      marca('3. Enviar ao Claude (1 a 3 min)');
+      const r = await perguntarClaude({ instrucao: await promptAnotacoes(rec, lista, { entrevista: true }), maxTokens: 32000 });
+      const t = typeof r === 'string' ? r : String(r?.texto || '');
+      setJson(t); setPrevia(lerJsonIA(t));
+      marca('3. Enviar ao Claude (1 a 3 min)', '✓');
+      marca('4. Conferir a prévia abaixo e tocar em "Aplicar e revisar"', '→');
+    } catch (err) { setErro(`Não foi possível concluir: ${err.message || err}`); }
+  };
   const aplicar = async () => {
-    const r = await aplicarIA(rec.id, previa, { substituir: false, criarPeriodos: false });
+    const r = await aplicarIA(rec.id, previa, { substituir: false, criarPeriodos: criarNovos });
     if (previa.caso.fase && faseAvanca(rec.data.fase, previa.caso.fase)) await updateFields(rec.id, { fase: previa.caso.fase });
     avisarAlteracao();
     const rev = await pedirRevisao(rec.id, meet ? 'importação da entrevista online' : 'importação das anotações');
-    setMsg((rev === 'iniciada' ? 'O Claude está revisando a coleta (resultado em "Revisar a coleta", abaixo). ' : rev === 'pendente' ? 'Sem conexão: a revisão do Claude roda quando a internet voltar. ' : '') + `Aplicado: ${r.campos} campo(s) da diligência, ${r.postos} posto(s), ${r.medicoes} medição(ões), ${r.respostas} resposta(s). Os vínculos foram só completados (nada que você já tinha escrito foi trocado). Confira os postos e as medições abaixo.`);
+    setMsg((rev === 'iniciada' ? 'O Claude está revisando a coleta (resultado em "Revisar a coleta", abaixo). ' : rev === 'pendente' ? 'Sem conexão: a revisão do Claude roda quando a internet voltar. ' : '') + `${r.periodosAtualizados ? `${r.periodosAtualizados} vínculo(s) atualizado(s). ` : ''}${r.naoReconhecidos?.length ? `ATENÇÃO: não reconhecidos no cadastro (nada gravado): ${r.naoReconhecidos.join('; ')} – marque "Criar os vínculos citados" e aplique de novo, se forem vínculos novos. ` : ''}Aplicado: ${r.campos} campo(s) da diligência, ${r.postos} posto(s), ${r.medicoes} medição(ões), ${r.respostas} resposta(s). Os vínculos foram só completados (nada que você já tinha escrito foi trocado). Confira os postos e as medições abaixo.`);
     setPrevia(null); setJson('');
   };
 
@@ -1095,6 +1166,13 @@ function AnotacoesDiligencia({ rec, meet = false }) {
   return (
     <section class="bloco largo destaque">
       {!meet && <h3>Importar anotações da diligência</h3>}
+      {meet && (
+        <div class="concluir-entrevista">
+          <button type="button" class="primario" onClick={concluir}>✔ Concluir entrevista</button>
+          <small class="dica"> Para a gravação, transcreve, envia tudo ao Claude e mostra a prévia para aplicar.</small>
+          {etapas.length > 0 && <ul class="etapas-concluir">{etapas.map((p) => <li key={p.t}><span>{p.st}</span> {p.t}</li>)}</ul>}
+        </div>
+      )}
       {meet ? <p class="dica">Depois da chamada: abra o documento "Anotações do Gemini" (o link chega por e-mail e fica no Google Drive, pasta Meet Recordings) e baixe em Arquivo → Fazer download → Microsoft Word (.docx), ou copie todo o texto e cole abaixo. Se houver também a transcrição, anexe as duas. O Claude preenche os vínculos e, em seguida, revisa o que falta.</p> : <p class="dica">Anexe as anotações (Word, PDF, texto ou a exportação do Google Keep) ou cole o texto da nota; junte, se tiver, fotos de anotações em papel. O Claude organiza diligência, postos, entrevista e anotações dos quesitos; você confere a prévia e aplica. Os relatórios dos medidores entram depois, no escritório, em 3. Laudo.</p>}
       <label class="botao-arquivo">{lendo ? 'Lendo…' : '＋ Anexar anotações (Word, PDF, texto, Keep)'}<input type="file" multiple hidden accept=".docx,.doc,.pdf,.txt,.html,.htm,.json,.md,image/*,application/pdf" onChange={anexar} /></label>
       {textos.map((t, i) => (
@@ -1107,7 +1185,7 @@ function AnotacoesDiligencia({ rec, meet = false }) {
         <textarea rows={5} value={colado} onInput={(e) => setColado(e.currentTarget.value)} placeholder={meet ? 'No Google Docs: Ctrl+A, Ctrl+C e cole aqui.' : 'No Keep: abra a nota, selecione todo o texto, copie e cole aqui.'} />
       </label>
       <BotaoClaudeDireto rotulo="Enviar as anotações direto ao Claude" permitirArquivos rotuloArquivos="Anexar fotos de anotações em papel (opcional)"
-        instrucao={async () => { const lista = await todos(); if (!lista.length) throw new Error('Anexe um arquivo ou cole o texto das anotações.'); return promptAnotacoes(rec, lista); }}
+        instrucao={async () => { const lista = await todos(); if (!lista.length) throw new Error('Anexe um arquivo ou cole o texto das anotações.'); return promptAnotacoes(rec, lista, { entrevista }); }}
         onResposta={(t) => { setJson(t); try { setPrevia(lerJsonIA(t)); setErro(''); return 'Confira a prévia abaixo e toque em "Aplicar ao caso".'; } catch (err) { setPrevia(null); setErro(err.message); return ''; } }} />
       <ModoManual rotulo="Alternativa sem a chave de API (ou para colar uma resposta do claude.ai)">
         <p class="dica">Copie a instrução (já leva o texto das anotações, os vínculos, os postos e os quesitos), cole numa conversa nova no Claude com os relatórios e fotos anexados e traga a resposta (o bloco que começa com <code>{'{'}</code>) para o campo abaixo.</p>
@@ -1122,8 +1200,9 @@ function AnotacoesDiligencia({ rec, meet = false }) {
         <div class="previa">
           <p><b>Prévia:</b> {Object.keys(previa.caso).length} campo(s) da diligência, {previa.postos.length} posto(s) com {previa.postos.reduce((n, p) => n + p.medicoes.length, 0)} medição(ões), {previa.periodos.length} vínculo(s) com informações da entrevista, {previa.quesitos.filter((q) => q.resposta).length} resposta(s) a quesitos.</p>
           <ul>{previa.postos.map((p) => <li><b>{p.nome || 'posto sem nome'}</b>: {p.medicoes.map((m) => m.agente).join(', ') || 'sem medições'}</li>)}</ul>
-          <p class="dica">Nada do que já está preenchido será trocado; o app só completa campos vazios e acrescenta postos e medições novos.</p>
-          <div class="linha-botoes"><button type="button" class="primario" onClick={aplicar}>Aplicar ao caso</button></div>
+          <p class="dica">Nada do que já está preenchido será trocado; o app só completa campos vazios{entrevista ? '' : ' e acrescenta postos e medições novos'}. Vínculo da mesma empresa com o início até 60 dias diferente é reconhecido como o mesmo.</p>
+          <label class="check"><input type="checkbox" checked={criarNovos} onChange={(e) => setCriarNovos(e.currentTarget.checked)} /> Criar os vínculos citados que ainda não estão no caso</label>
+          <div class="linha-botoes"><button type="button" class="primario" onClick={aplicar}>{entrevista ? 'Aplicar e revisar' : 'Aplicar ao caso'}</button></div>
         </div>
       )}
       {erro && <p class="erro-msg">{erro}</p>}

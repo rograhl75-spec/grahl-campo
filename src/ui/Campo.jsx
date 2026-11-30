@@ -24,7 +24,7 @@ import { EquipamentosCaso, VeiculoDoPeriodo, ParadigmasDosVinculos } from './Pre
 import { remota, ehAcidente, CAMPOS_ACIDENTE } from '../schema.js';
 import { ehParecerTecnico, chaveVistoria, qtdVistorias, vistoriasDoCaso, CAMPOS_VISTORIA, DESC_AUDIO, reuEhInss, ITENS_ACOMPANHAMENTO } from '../schema.js';
 import { dataBR } from '../docx/reports.js';
-import { guardarAnexo, LIMITE_NUVEM } from '../paradigmas.js';
+import { guardarAnexo, guardarAnexoSemRepetir, LIMITE_NUVEM } from '../paradigmas.js';
 import { obterAnexo } from '../sync.js';
 import { DESC_APENDICE, DESC_ANEXO_DOC, LETRAS, tituloSugerido } from '../apendices.js';
 import { lerAnotacao, promptAnotacoes, promptRelatoriosMedicao } from '../notas.js';
@@ -770,14 +770,15 @@ export function RelatoriosMedicao({ rec, desc = DESC_APENDICE, rotulo = 'Apêndi
   const anexar = async (e) => {
     const arqs = [...e.currentTarget.files];
     e.currentTarget.value = '';
-    let ordem = lista.length;
+    let ordem = lista.length; let repetidos = 0;
     for (const f of arqs) {
-      const id = await guardarAnexo(f, desc, rec.id);
+      const { id, situacao } = await guardarAnexoSemRepetir(f, desc, rec.id);
+      if (situacao !== 'novo') { repetidos += 1; continue; }
       ordem += 1;
       await updateFields(id, { titulo: desc === DESC_APENDICE ? tituloSugerido(f.name) : f.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim(), ordem });
     }
     avisarAlteracao();
-    setMsg(arqs.some((f) => f.size > LIMITE_NUVEM) ? 'Arquivo com mais de 39 MB: fica só neste aparelho.' : `${arqs.length} arquivo(s) anexado(s). Ajuste o título de cada ${rotulo.toLowerCase()}.`);
+    setMsg(`${arqs.some((f) => f.size > LIMITE_NUVEM) ? 'Arquivo com mais de 39 MB: fica só neste aparelho.' : `${arqs.length - repetidos} arquivo(s) anexado(s). Ajuste o título de cada ${rotulo.toLowerCase()}.`}${repetidos ? ` ${repetidos} já estava(m) no caso e não foi(ram) repetido(s).` : ''}`);
   };
   const abrir = async (r) => { try { window.open(URL.createObjectURL(await obterAnexo(r.id)), '_blank'); } catch (err) { setMsg(err.message); } };
   const remover = async (r) => { if (await confirmar(`Remover "${r.data.nome}"?`)) { await softDelete(r.id); avisarAlteracao(); } };
@@ -1087,7 +1088,7 @@ function AnotacoesDiligencia({ rec, meet = false }) {
     const novos = [];
     for (const f of arqs) {
       try { novos.push(await lerAnotacao(f)); } catch (err) { novos.push({ nome: f.name, texto: '', aviso: `não foi possível ler (${err.message}); anexe ao Claude.` }); }
-      await guardarAnexo(f, 'notas', rec.id);
+      await guardarAnexoSemRepetir(f, 'notas', rec.id);
     }
     avisarAlteracao();
     setTextos((t) => [...t, ...novos]);

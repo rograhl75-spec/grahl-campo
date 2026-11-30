@@ -164,10 +164,25 @@ async function blocosDosAnexos(anexos, onEtapa, cache) {
   const tokens = tokensDe(blocos);
   if (tokens > ORCAMENTO_TOKENS) throw new Error(`Os anexos somam cerca de ${Math.round(tokens / 1000)} mil tokens, acima do limite de uma pergunta ao Claude (~${Math.round(ORCAMENTO_TOKENS / 1000)} mil). Separe dos autos só as peças necessárias (inicial, despachos, PPP/LTCAT, CTPS/CNIS, laudos) num PDF menor e anexe-o no item A.`);
   // cópias (os blocos preparados ficam guardados para o próximo envio): sem o campo interno e com a marca de cache
+  const tokensFixos = ultimoFixo >= 0 ? tokensDe(blocos.slice(0, ultimoFixo + 1)) : 0;
+  const chaves = ordem.filter((x) => x.chave).map((x) => x.chave);
   const saida = blocos.map(({ _paginas, cache_control, ...b }) => b);
   if (ultimoFixo >= 0 && cache !== 'nao') saida[ultimoFixo].cache_control = { type: 'ephemeral', ...(cache === '1h' ? { ttl: '1h' } : {}) };
-  return { blocos: saida, avisos };
+  return { blocos: saida, avisos, tokens, tokensFixos, chaves };
 }
+
+// envio recente dos autos (para estimar se a leitura sai do cache: 10% do preço)
+const ultimoEnvio = new Map();
+const TTL_CACHE = { '1h': 55 * 60 * 1000, '5m': 4 * 60 * 1000, nao: 0 };
+// custo estimado da entrada, em US$, antes do envio
+export function estimarCustoEntrada({ modelo, cache = '1h', tokens = 0, tokensFixos = 0, chaves = [], instrucao = '' }, agora = Date.now()) {
+  const m = precoDo(modelo);
+  const emCache = cache !== 'nao' && chaves.length > 0 && chaves.every((k) => agora - (ultimoEnvio.get(k) || 0) < TTL_CACHE[cache]);
+  const fatorFixo = cache === 'nao' ? 1 : emCache ? 0.1 : cache === '5m' ? 1.25 : 2;
+  const resto = tokens - tokensFixos + String(instrucao).length / 3.2;
+  return { custo: (tokensFixos * fatorFixo + resto) * m.entrada / 1e6, emCache, tokens: tokens + String(instrucao).length / 3.2 };
+}
+export const LIMITE_CONFIRMAR_US = 1;
 
 // texto final da resposta: os blocos de texto, sem a fala que antecede cada pesquisa na internet
 function textoDaResposta(conteudos) {
@@ -197,7 +212,7 @@ export function economiaDoCache(modelo, uso) {
 // Pergunta ao Claude com a instrução do app e os anexos. Devolve { texto, uso, custo, modelo }.
 // onEtapa(texto) informa o andamento (envio dos arquivos, caracteres recebidos).
 export function perguntarClaude(opts = {}) { return enquanto(() => perguntarClaudeAgora(opts)); }
-async function perguntarClaudeAgora({ instrucao, anexos = [], web = false, maxTokens = 64000, onEtapa, simples = false } = {}) {
+async function perguntarClaudeAgora({ instrucao, anexos = [], web = false, maxTokens = 64000, onEtapa, simples = false, confirmarCusto } = {}) {
   const cfgBase = configClaude();
   // simples: true (esforço baixo) ou 'medio' (leitura de números, que pede mais atenção)
   const cfg = simples ? { ...cfgBase, modelo: MODELO_SIMPLES.id, esforco: simples === 'medio' ? 'medium' : 'low' } : cfgBase;
@@ -206,6 +221,12 @@ async function perguntarClaudeAgora({ instrucao, anexos = [], web = false, maxTo
   const client = cliente(cfg);
   try {
     const r = await blocosDosAnexos(anexos, onEtapa, cfg.cache);
+    // envio caro (autos grandes fora do cache): o app mostra a estimativa e pede confirmação
+    const est = estimarCustoEntrada({ modelo: cfg.modelo, cache: cfg.cache, tokens: r.tokens, tokensFixos: r.tokensFixos, chaves: r.chaves, instrucao });
+    if (confirmarCusto && est.custo >= LIMITE_CONFIRMAR_US) {
+      const ok = await confirmarCusto(`Este envio ao Claude tem cerca de ${Math.round(est.tokens / 1000)} mil tokens de entrada e deve custar cerca de US$ ${est.custo.toFixed(2).replace('.', ',')} (mais a resposta)${r.chaves.length ? ', porque os autos completos vão junto' : ''}. Envios seguintes deste caso na próxima hora reaproveitam os autos e custam bem menos. Enviar?`);
+      if (!ok) throw new Error('Envio cancelado. Nada foi cobrado.');
+    }
     let usado = cfg; let resposta;
     try { resposta = await conversar(client, cfg, r.blocos, instrucao, web, maxTokens, onEtapa); }
     catch (e) {
@@ -216,6 +237,7 @@ async function perguntarClaudeAgora({ instrucao, anexos = [], web = false, maxTo
       resposta = await conversar(client, cfgBase, r.blocos, instrucao, web, maxTokens, onEtapa);
     }
     if (simples && resposta.recusada) { onEtapa?.('Refazendo com o modelo principal…'); usado = cfgBase; resposta = await conversar(client, cfgBase, r.blocos, instrucao, web, maxTokens, onEtapa); }
+    for (const k of r.chaves) ultimoEnvio.set(k, Date.now());
     return { ...resposta, avisos: r.avisos, custo: custoEstimado(usado.modelo, resposta.uso, usado.cache), economia: economiaDoCache(usado.modelo, resposta.uso) };
   } catch (e) {
     throw new Error(mensagemDeErro(e));

@@ -12,7 +12,17 @@ export async function anexosDosAutos(caseId) {
     .filter((r) => !r.deleted && r.data.descricao === 'autos').sort((a, b) => a.createdAt - b.createdAt);
   const out = [];
   // "chave": o mesmo PDF dos autos é reaproveitado entre os envios do caso (cache) – muda se o arquivo for trocado
-  for (const r of regs) { const blob = await obterAnexo(r.id); out.push({ blob, nome: r.data.nome || 'autos.pdf', mime: 'application/pdf', chave: `autos:${r.id}:${blob.size}` }); }
+  // PDF registrado no caso mas sem o arquivo na nuvem (envio interrompido em outro aparelho): segue sem ele e avisa
+  const faltando = [];
+  for (const r of regs) {
+    let blob;
+    try { blob = await obterAnexo(r.id); } catch (e) {
+      if (/object-not-found|não está neste aparelho/i.test(String(e.code || '') + String(e.message || ''))) { faltando.push(r.data.nome || 'autos.pdf'); continue; }
+      throw e;
+    }
+    out.push({ blob, nome: r.data.nome || 'autos.pdf', mime: 'application/pdf', chave: `autos:${r.id}:${blob.size}` });
+  }
+  if (faltando.length) out.faltando = faltando;
   return out;
 }
 
@@ -41,13 +51,15 @@ export function BotaoClaudeDireto({ instrucao, anexos, permitirArquivos = false,
     setOcupado(true); setErro(''); setMsg(''); setEtapa('Preparando…');
     try {
       const texto = typeof instrucao === 'function' ? await instrucao() : instrucao;
-      const lista = [...((anexos && await anexos()) || []), ...arquivos.map((f) => ({ blob: f, nome: f.name, mime: f.type }))];
+      const dosAutos = (anexos && await anexos()) || [];
+      const faltaTxt = dosAutos.faltando?.length ? ` Atenção: ${dosAutos.faltando.length === 1 ? 'o PDF' : 'os PDFs'} ${dosAutos.faltando.map((n) => `"${n}"`).join(', ')} dos autos não ${dosAutos.faltando.length === 1 ? 'está' : 'estão'} na nuvem nem neste aparelho e não ${dosAutos.faltando.length === 1 ? 'foi enviado' : 'foram enviados'}. Em Autos (etapa 1), exclua o registro e anexe o PDF de novo, ou abra o caso no aparelho em que ele foi anexado para concluir o envio.` : '';
+      const lista = [...dosAutos, ...arquivos.map((f) => ({ blob: f, nome: f.name, mime: f.type }))];
       const r = await perguntarClaude({ instrucao: texto, anexos: lista, web, maxTokens, onEtapa: setEtapa, simples });
       setEtapa('');
       const extra = await onResposta(r.texto, r);
       const modelo = ([...MODELOS_CLAUDE, MODELO_SIMPLES].find((m) => String(r.modelo || '').startsWith(m.id)) || MODELOS_CLAUDE.find((m) => m.id === configClaude().modelo) || {}).nome?.replace(/\s*\(.*$/, '') || r.modelo;
       const lidoTxt = r.uso.lido ? ` ${Math.round(r.uso.lido / 1000)} mil tokens dos autos reaproveitados (economia de cerca de ${brl(r.economia)}).` : r.uso.gravado ? ' Autos guardados para reaproveitamento nos próximos envios deste caso.' : '';
-      setMsg(`✓ Resposta do ${modelo} recebida – ${Math.round((r.uso.entrada + r.uso.gravado + r.uso.lido) / 1000)} mil tokens de entrada e ${Math.round(r.uso.saida / 1000)} mil de saída, cerca de ${brl(r.custo)}.${lidoTxt}${r.cortada ? ' A resposta atingiu o limite de tamanho e pode estar incompleta.' : ''}${r.avisos?.length ? ` Atenção: ${r.avisos.join(' ')}` : ''}${extra ? ` ${extra}` : ''}`);
+      setMsg(`✓ Resposta do ${modelo} recebida – ${Math.round((r.uso.entrada + r.uso.gravado + r.uso.lido) / 1000)} mil tokens de entrada e ${Math.round(r.uso.saida / 1000)} mil de saída, cerca de ${brl(r.custo)}.${lidoTxt}${r.cortada ? ' A resposta atingiu o limite de tamanho e pode estar incompleta.' : ''}${r.avisos?.length ? ` Atenção: ${r.avisos.join(' ')}` : ''}${extra ? ` ${extra}` : ''}${faltaTxt}`);
       setArquivos([]);
     } catch (e) {
       setEtapa(''); setErro(/Failed to fetch|NetworkError|dynamically imported module/i.test(String(e.message || e)) ? 'A conexão caiu durante o envio. Confira a internet e tente de novo.' : (e.message || String(e)));

@@ -520,6 +520,20 @@ async function blobDoAudio(a) {
 async function baixarAudio(a, setMsg) {
   try { baixarArquivo(await blobDoAudio(a), a.data.nome || 'gravacao.webm'); } catch (err) { setMsg(err.message || String(err)); }
 }
+// transcreve com o Gemini (converte em MP3 antes) e guarda a transcrição na própria gravação
+async function transcreverGravacao(a, setMsg) {
+  try {
+    const { temGemini, transcreverAudio } = await import('../gemini.js');
+    if (!temGemini()) { setMsg('Configure a chave do Gemini em Configurações → Gemini (transcrição).'); return; }
+    setMsg('Convertendo para MP3… 0 %');
+    const { paraMp3 } = await import('../mp3.js');
+    const mp3 = await paraMp3(await blobDoAudio(a), { onProgresso: (f) => setMsg(`Convertendo para MP3… ${Math.round(f * 100)} %`) });
+    const r = await transcreverAudio(mp3, { nome: String(a.data.nome || 'gravacao').replace(/\.[^.]+$/, '') + '.mp3', onEtapa: setMsg });
+    await updateFields(a.id, { transcricao: r.texto, transcritoEm: new Date().toISOString(), transcritoPor: r.modelo });
+    avisarAlteracao();
+    setMsg(`✓ Transcrição pronta (${r.modelo})${r.cortado ? ' – ATENÇÃO: a resposta foi cortada no limite de tamanho; confira o fim' : ''}. Ela já entra nas anotações enviadas ao Claude.`);
+  } catch (err) { setMsg(`Não foi possível transcrever: ${err.message || err}`); }
+}
 // converte para MP3 no aparelho e baixa (para transcrever no Gemini ou em outro programa)
 async function baixarMp3(a, setMsg) {
   try {
@@ -547,11 +561,14 @@ function GravacoesDoCaso({ rec }) {
         <div class="audio-item" key={a.id}>
           <span><b>{a.data.nome || 'gravação'}</b><br /><small>{a.data.duracaoSeg ? `${mmss(a.data.duracaoSeg)} · ` : ''}{String((Number(a.data.tamanho || 0) / 1048576).toFixed(1)).replace('.', ',')} MB{a.data.soLocal ? ' · só no aparelho em que foi gravada' : ''}</small></span>
           {urls[a.id] ? <audio controls src={urls[a.id]} preload="metadata" /> : <button type="button" class="mini" onClick={() => ouvir(a)}>▶ Ouvir</button>}
-          <button type="button" class="mini" onClick={() => baixarMp3(a, setMsg)}>⬇ MP3</button>
+          <button type="button" class="mini" onClick={() => transcreverGravacao(a, setMsg)}>📝 {a.data.transcricao ? 'Transcrever de novo' : 'Transcrever com o Gemini'}</button>
+          <button type="button" class="mini sec" onClick={() => baixarMp3(a, setMsg)}>⬇ MP3</button>
           <button type="button" class="mini sec" onClick={() => baixarAudio(a, setMsg)}>⬇ Original</button>
+          {a.data.transcricao && <details class="transcricao-gravacao"><summary>Transcrição ({new Date(a.data.transcritoEm).toLocaleString('pt-BR')}{a.data.transcritoPor ? ` · ${a.data.transcritoPor}` : ''})</summary><pre class="transcricao-viva">{a.data.transcricao}</pre>
+            <button type="button" class="mini sec" onClick={async () => { try { await navigator.clipboard.writeText(a.data.transcricao); setMsg('✓ Transcrição copiada.'); } catch { setMsg('Não foi possível copiar.'); } }}>Copiar</button></details>}
         </div>
       ))}
-      <small class="dica">Para transcrever: baixe em MP3 e envie ao Gemini (gemini.google.com) ou a outro transcritor, pedindo a transcrição com a identificação de quem fala; depois cole o texto no quadro "Depois", abaixo.</small>
+      <small class="dica">Toque em "📝 Transcrever com o Gemini" (chave em Configurações → Gemini): a transcrição fica guardada na gravação e entra sozinha nas anotações enviadas ao Claude, no quadro "Depois". Sem a chave: baixe o MP3 e envie ao Gemini pelo site.</small>
       {msg && <small class={msg.startsWith('✓') || msg.startsWith('Convertendo') ? 'dica' : 'aviso-txt'}>{msg}</small>}
     </div>
   );
@@ -650,7 +667,8 @@ function AudioVistoria({ rec, n }) {
         <div class="audio-item" key={a.id}>
           <span>{a.data.inicioGravacao ? `${a.data.inicioGravacao} · ` : ''}{a.data.duracaoSeg ? mmss(a.data.duracaoSeg) : ''} · {String((Number(a.data.tamanho || 0) / 1048576).toFixed(1)).replace('.', ',')} MB{a.data.soLocal ? ' · só no aparelho em que foi gravado' : a.data.nuvem === 'recusado' ? ' · não subiu (regras do Storage)' : ''}</span>
           {urls[a.id] ? <audio controls src={urls[a.id]} preload="metadata" /> : <button type="button" class="mini" onClick={() => ouvir(a)}>▶ Ouvir</button>}
-          <button type="button" class="mini" onClick={() => baixarMp3(a, setMsg)}>⬇ MP3</button>
+          <button type="button" class="mini" onClick={() => transcreverGravacao(a, setMsg)}>📝 {a.data.transcricao ? 'Transcrever de novo' : 'Transcrever (Gemini)'}</button>
+          <button type="button" class="mini sec" onClick={() => baixarMp3(a, setMsg)}>⬇ MP3</button>
           <button type="button" class="mini sec" onClick={() => baixarAudio(a, setMsg)}>⬇ Original</button>
           <button type="button" class="mini perigo" onClick={() => remover(a)}>✕</button>
         </div>
@@ -1010,7 +1028,10 @@ function AnotacoesDiligencia({ rec, meet = false }) {
     setTextos((t) => [...t, ...novos]);
     setLendo(false);
   };
-  const todos = () => [...textos, ...(colado.trim() ? [{ nome: meet ? 'Anotações do Gemini / transcrição do Google Meet da entrevista online do segurado' : 'Texto colado (Google Keep / outro)', texto: colado.trim() }] : [])];
+  // transcrições das gravações do caso (Gemini) entram junto com as anotações
+  const transcricoes = useLive(async () => (await db.records.where('[caseId+kind]').equals([rec.id, 'anexo']).toArray())
+    .filter((r) => !r.deleted && r.data.descricao === DESC_AUDIO && String(r.data.transcricao || '').trim()), [rec.id], []);
+  const todos = () => [...transcricoes.map((a) => ({ nome: `Transcrição (Gemini) da gravação ${a.data.nome || ''}`, texto: a.data.transcricao })), ...textos, ...(colado.trim() ? [{ nome: meet ? 'Anotações do Gemini / transcrição do Google Meet da entrevista online do segurado' : 'Texto colado (Google Keep / outro)', texto: colado.trim() }] : [])];
   const copiar = async () => {
     const lista = todos();
     if (!lista.length) { setErro('Anexe um arquivo ou cole o texto das anotações.'); return; }
@@ -1048,6 +1069,7 @@ function AnotacoesDiligencia({ rec, meet = false }) {
           <button type="button" class="mini perigo" onClick={() => setTextos(textos.filter((_, k) => k !== i))}>✕</button></div>
       ))}
       {guardadas.length > 0 && <small class="dica">{guardadas.length} arquivo(s) de anotações guardado(s) no caso.</small>}
+      {transcricoes.length > 0 && <small class="dica">✓ {transcricoes.length} transcrição(ões) do Gemini das gravações entram junto no envio ao Claude.</small>}
       <label class="campo campo-area"><span class="rotulo">{meet ? 'Texto das anotações do Gemini ou da transcrição do Meet' : 'Texto da nota do Google Keep (ou outro texto)'}</span>
         <textarea rows={5} value={colado} onInput={(e) => setColado(e.currentTarget.value)} placeholder={meet ? 'No Google Docs: Ctrl+A, Ctrl+C e cole aqui.' : 'No Keep: abra a nota, selecione todo o texto, copie e cole aqui.'} />
       </label>

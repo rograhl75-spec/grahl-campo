@@ -220,7 +220,7 @@ RISCO À INTEGRIDADE FÍSICA (eletricidade acima de 250 V após 05/03/1997, infl
 PERÍODO DE EXPOSIÇÃO DE CADA AGENTE: o agente só vale a partir de quando a atividade com ele começou e até quando terminou ("expInicio"/"expFim"); não presuma exposição química antes de o segurado trabalhar com o produto (ex.: técnico de eletrônica que passou a montar máquinas de poliuretano em 17/07/1997 → químicos a partir dessa data). Use também os limites legais de uso: CFC-11 (R11) em espumas até 31/12/2000 (Resolução CONAMA nº 267/2000, art. 2º, III); HCFC-141b na manufatura de espumas até 31/12/2019 (IN IBAMA nº 4/2018); mercúrio e pó para liga de amálgama não encapsulado em odontologia até 31/12/2018 (RDC Anvisa nº 173/2017) – cite a norma na fundamentação.
 FUNDAMENTAÇÃO E FREQUÊNCIA: o código e o resultado de cada época já saem no quadro do laudo; a "fundamentacao" traz o que é próprio do agente (uso, período, norma que limita o uso, motivo do resultado). Agente que caracteriza: frequência habitual e permanente, descrita pela rotina (ex.: "Habitual, em cada restauração, ao longo da jornada"); não use "pontual", "pequeno volume", "volume mínimo", "pequena quantidade", "eventual" nem "sem exposição permanente" junto de "Caracteriza". Biológicos na área da saúde: exposição inerente à atividade, habitual e permanente. Agente que não consta dos decretos é "Não enquadrável" – nada de código "por analogia" ou "enquadramento forçado". Entendimentos dos tribunais ("há entendimento…", teses) ficam só no item de jurisprudência, nunca na fundamentação do agente.
 CATEGORIA DO SEGURADO: cooperado que atende também particulares no próprio consultório, sem exclusividade com a cooperativa, continua "Contribuinte individual" e emite o próprio PPP; mencione a cooperativa nas atividades (o laudo explica a condição simultânea).
-CORREÇÕES DE UM CASO JÁ IMPORTADO: o agente é reconhecido pelo nome principal (antes do parêntese); para retirar um agente cadastrado por engano, "excluir": true; para renomear, "novoNome". Campos que só devem ser corrigidos vão com "substituir" marcado na importação.
+CORREÇÕES DE UM CASO JÁ IMPORTADO: para mudar as datas de um vínculo já cadastrado, o vínculo vem com "corrigir": {"inicio": "dd/mm/aaaa", "fim": "dd/mm/aaaa"} (as datas que estão no app) e, em "inicio"/"fim", as datas novas; o app corrige esse vínculo e nunca cria outro. O agente é reconhecido pelo nome principal (antes do parêntese); para retirar um agente cadastrado por engano, "excluir": true; para renomear, "novoNome". Campos que só devem ser corrigidos vão com "substituir" marcado na importação.
 CBO: em cada vínculo, o código da CBO 2002 que corresponde à atividade efetivamente exercida (não só ao título do cargo), no formato "9999-99 – Título".`,
   },  {
     id: 'extra-penosidade', titulo: 'Extrajudicial – parecer técnico de condições de trabalho e penosidade (motorista)',
@@ -373,6 +373,8 @@ export function lerJsonIA(texto) {
   return {
     caso,
     periodos: lista(obj.periodos).map((x) => limparPeriodo({ empresa: s(x.empresa), cnpj: s(x.cnpj), inicio: dataIso(s(x.inicio)) || s(x.inicio), fim: /^(atual|em aberto|ativo)/i.test(s(x.fim)) ? '' : dataIso(s(x.fim)) || s(x.fim), ...(/^(atual|em aberto|ativo)/i.test(s(x.fim)) ? { fimAberto: true } : {}), cargo: s(x.cargo), funcao: s(x.funcao), notas: s(x.notas), setor: s(x.setor), atividades: s(x.atividades), agentes: s(x.agentes), fonte: s(x.fonte), categoriaSegurado: categoriaOk(x.categoriaSegurado), local: s(x.local), cbo: s(x.cbo), profissiografia: s(x.profissiografia), afastamentos: s(x.afastamentos),
+      // correção de datas de um vínculo já cadastrado: "corrigir" traz o início e o fim que estão no app
+      ...(x.corrigir && typeof x.corrigir === 'object' && s(x.corrigir.inicio) ? { corrigir: { inicio: dataIso(s(x.corrigir.inicio)) || s(x.corrigir.inicio), fim: dataIso(s(x.corrigir.fim)) || s(x.corrigir.fim) } } : {}),
       ...Object.fromEntries(['tipoTransporte', 'jornadaSemanal', 'noturnoPernoite', 'cargaDescarga', 'vias', 'riscoAcidente', 'cabine', 'pausas', 'pressao', 'fisiologicas', 'grupoVeiculo', 'veiculoTipo', 'veiculoMarca', 'veiculoModelo', 'veiculoAno', 'conducaoH', 'conducaoBase', 'carroceria', 'tipoCarga', 'carregaDescarrega', 'abastecimento', 'acidenteVinculo', 'assaltoVinculo', 'cambio', 'segundoMotorista', 'lavagemManutencao', 'tanqueSuplementar', 'inflamaveis'].map((k) => [k, s(x[k])]).filter(([, val]) => val)) })),
     documentos: lista(obj.documentos).map((x) => ({ tipo: s(x.tipo), identificacao: s(x.identificacao), analise: s(x.analise) })),
     // legendas das fotos já anexadas ao caso, pelo número (ordem das fotos no app)
@@ -444,6 +446,17 @@ export async function aplicarIA(caseId, dados, { substituir = false, criarPeriod
     const datasExcluidas = new Set(lista === 'periodos' ? excluidos.filter((r) => r.data.inicio).flatMap((r) => [`${r.data.inicio}|${r.data.fim || ''}`, `${normTxt(r.data.empresa).slice(0, 30)}|${r.data.inicio}`]) : []);
     let ordem = existentes.length;
     for (const item of dados[lista]) {
+      // vínculo a corrigir: localizado pelas datas que estão no app; nunca cria um vínculo novo
+      if (lista === 'periodos' && item.corrigir) {
+        const { corrigir } = item; delete item.corrigir;
+        const alvo = porDatas.get(`${corrigir.inicio}|${corrigir.fim || ''}`)
+          || (() => { const xs = existentes.filter((r) => r.data.inicio === corrigir.inicio); return xs.length === 1 ? xs[0] : undefined; })();
+        if (!alvo) { (cont.naoAchados ||= []).push(`${corrigir.inicio} a ${corrigir.fim || '…'}`); continue; }
+        delete item.fimAberto;
+        const novos = Object.fromEntries(Object.entries(item).filter(([k, val]) => String(val ?? '').trim() && String(val).trim() !== String(alvo.data[k] ?? '').trim()));
+        if (Object.keys(novos).length) { await updateFields(alvo.id, novos); cont.periodosCorrigidos = (cont.periodosCorrigidos || 0) + 1; }
+        continue;
+      }
       const ja = vistos.get(chave(item)) || (lista === 'periodos' && item.inicio
         ? porDatas.get(`${item.inicio}|${item.fim || ''}`) || porInicio.get(`${normTxt(item.empresa).slice(0, 30)}|${item.inicio}`) : undefined)
         || (lista === 'agentesAvaliados' && base(item.nome) ? porNome.get(base(item.nome)) : undefined);

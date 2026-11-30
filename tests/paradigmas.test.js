@@ -86,7 +86,9 @@ describe('quadros do parecer com paradigmas', async () => {
     expect(quadrosParadigmasMetodologia(d, dados)).toBe(true);
     expect(memoriasParadigmas(d, dados)).toBe(true);
     const xml = JSON.stringify(d);
-    expect(xml).toContain('VERIFICAR: certificado');
+    // certificado do paradigma fora da época da medição: cita-se só o instrumento, sem pendência (critério do signatário)
+    expect(xml).not.toContain('VERIFICAR: certificado');
+    expect(xml).toContain('Dosímetro');
     expect(xml).toContain('87,82'); // NEN 12 h: 84,9 + 16,61·log(1,5)
     expect(xml).toContain('Cód. 1.1.5');
     expect(xml).toContain('ISO 2631-1');

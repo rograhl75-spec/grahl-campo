@@ -120,7 +120,16 @@ export async function obterAnexo(id) {
   const local = await db.blobs.get(id);
   if (local) return local.blob;
   if (!auth || !auth.currentUser) throw new Error('Arquivo não está neste aparelho. Entre na nuvem para baixá-lo.');
-  const blob = await getBlob(anexoRef(id));
+  let blob;
+  try { blob = await getBlob(anexoRef(id)); } catch (e) {
+    if (!/object-not-found/.test(String(e.code || e.message))) throw e;
+    // arquivo grande (acima do limite da nuvem) ou envio interrompido: existe só no aparelho em que foi anexado
+    const rec = await db.records.get(id);
+    const nome = rec?.data?.nome ? `"${rec.data.nome}"` : 'Este arquivo';
+    throw new Error(rec?.data?.soLocal
+      ? `${nome} tem mais de 39 MB e ficou guardado só no aparelho em que foi anexado (não vai para a nuvem). Abra-o naquele aparelho ou anexe o arquivo de novo neste.`
+      : `${nome} não chegou à nuvem (o envio foi interrompido no aparelho em que foi anexado). Abra o caso naquele aparelho, com internet, para concluir o envio, ou anexe o arquivo de novo.`);
+  }
   await db.blobs.put({ id, blob, uploaded: 1, mime: blob.type || 'application/pdf' });
   return blob;
 }

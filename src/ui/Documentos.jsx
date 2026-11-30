@@ -85,6 +85,10 @@ export function Documentos({ rec, modo = 'laudo' }) {
   const outrosDoCaso = recomendados.filter((d) => !ehPrincipal(d) && !PETICOES.includes(d.id));
   const outros = CATALOGO.filter((d) => !d.rec(c));
   const props = { ocupado, gerar, contas, contaSel, recId: rec.id, rec };
+  // relatórios dos medidores: só quando o caso tem postos ou medições, ou houve vistoria no local
+  const nPostos = useLive(async () => (await db.records.where('[caseId+kind]').equals([rec.id, 'posto']).toArray()).filter((r) => !r.deleted).length, [rec.id], 0);
+  const semVistoria = /^(Remota|Entrevista presencial|Documental)/.test(String(c.modalidade || '')) || (/Parecer técnico extrajudicial/i.test(c.papel || '') && !/^Presencial/.test(String(c.modalidade || '')));
+  const comMedicao = nMed > 0 || nPostos > 0 || !semVistoria;
   const quesitos = useLive(async () => {
     const l = (await db.records.where('[caseId+kind]').equals([rec.id, 'quesito']).toArray()).filter((r) => !r.deleted && r.data.suplementar !== 'Sim');
     return { total: l.length, sem: l.filter((r) => !String(r.data.resposta || '').trim()).length, pend: l.filter((r) => /\[\[/.test(r.data.resposta || '')).length };
@@ -96,9 +100,11 @@ export function Documentos({ rec, modo = 'laudo' }) {
     return (
       <div class="docs etapa-laudo">
         <p class="dica largo">Siga os passos: o Word sai no seu timbrado, com quadros, fotos e anexos. O que depende da sua análise sai em amarelo.</p>
+        {comMedicao && (
         <PassoLaudo n={++n} titulo="Relatórios dos medidores" ok={nMed > 0} status={nMed ? `${nMed} medição(ões) cadastrada(s)` : ''} dica="No escritório: anexe os relatórios exportados (DoseMax, AxPro, iTemp) e toque em “Ler as medições” – os valores do laudo (Lavg, NEN, AREN, VDVR) vêm dessas medições, como constam no relatório. Os relatórios saem no fim do laudo como apêndices.">
           <RelatoriosMedicao rec={rec} titulo="" />
         </PassoLaudo>
+        )}
         <PassoLaudo n={++n} titulo="Conferir as pendências" ok={nPend === 0} status={nPend === null ? '' : nPend ? `${nPend} pendência(s)` : 'nenhuma pendência'} dica="Dados que faltam para o documento; responda aqui mesmo (grava no caso).">
           <PendenciasDoc rec={rec} onContagem={setNPend} />
         </PassoLaudo>
@@ -119,12 +125,15 @@ export function Documentos({ rec, modo = 'laudo' }) {
         <PassoLaudo n={++n} titulo="Conferir o documento" dica="O que ainda sairia em amarelo no Word, agrupado, com o lugar onde completar.">
           {principais.map((d) => <ConferirAmarelo rec={rec} d={d} rotulo={principais.length > 1 ? d.titulo : ''} />)}
         </PassoLaudo>
-        <PassoLaudo n={++n} titulo="Levar para a base técnica" dica="Depois de concluído: o veículo ou o posto medido, a ficha da profissão e as notas normativas ficam para os próximos casos.">
-          <LevarParaBase rec={rec} />
-        </PassoLaudo>
-        <PassoLaudo n={++n} titulo="Mesmo laudo para outro segurado" dica="Ex.: o outro sócio da mesma empresa. Copia vistoria, postos, medições, fotos, produtos, agentes, documentos e o texto revisado para um caso novo, sem os dados pessoais do segurado.">
-          <button type="button" class="sec" disabled={!!ocupado} onClick={duplicar}>{ocupado === 'dup' ? 'Duplicando…' : 'Duplicar para outro segurado'}</button>
-        </PassoLaudo>
+        <details class="secao-etapa depois-concluido">
+          <summary><b>Depois de concluído</b> <small class="dica">levar para a base técnica · mesmo laudo para outro segurado</small></summary>
+          <PassoLaudo n="·" titulo="Levar para a base técnica" dica="O veículo ou o posto medido, a ficha da profissão e as notas normativas ficam para os próximos casos.">
+            <LevarParaBase rec={rec} />
+          </PassoLaudo>
+          <PassoLaudo n="·" titulo="Mesmo laudo para outro segurado" dica="Ex.: o outro sócio da mesma empresa. Copia vistoria, postos, medições, fotos, produtos, agentes, documentos e o texto revisado para um caso novo, sem os dados pessoais do segurado.">
+            <button type="button" class="sec" disabled={!!ocupado} onClick={duplicar}>{ocupado === 'dup' ? 'Duplicando…' : 'Duplicar para outro segurado'}</button>
+          </PassoLaudo>
+        </details>
         {msg && <p class="ok-msg aviso-fixo">{msg}</p>}
       </div>
     );

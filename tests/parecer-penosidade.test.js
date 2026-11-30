@@ -144,3 +144,14 @@ describe('família provável do veículo e comparação por pontos', async () =>
     expect(mesmaMarca.pontos).toBeLessThan(45);
   });
 });
+
+import { CATALOGO as CAT2 } from '../src/docx/reports.js';
+describe('parecer de penosidade só para motorista', () => {
+  it('parecer de dentista não sugere o de penosidade; de motorista, sim', () => {
+    const ids = (c) => CAT2.filter((d) => d.rec(c)).map((d) => d.id);
+    const base = { tipoAtuacao: 'Extrajudicial', papel: 'Parecer técnico extrajudicial (segurado / advogado)', objeto: ['Aposentadoria especial'] };
+    expect(ids({ ...base, funcoes: 'Cirurgião-dentista' })).not.toContain('parPenosidade');
+    expect(ids({ ...base, funcoes: 'Motorista de caminhão' })).toContain('parPenosidade');
+    expect(ids({ ...base, objeto: ['Penosidade (motorista)'] })).toContain('parPenosidade');
+  });
+});

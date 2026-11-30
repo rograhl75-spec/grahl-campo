@@ -25,7 +25,7 @@ describe('honorários das perícias judiciais', () => {
     await createRecord('caso', null, { ...base, autorNome: 'Autor B', reuNome: 'INSS', numero: '0000002-00.2025.8.16.0001', honorariosFixados: '800', honRecebidoValor: '800', laudoData: '2026-05-10' });
     await createRecord('caso', null, { tipoAtuacao: 'Extrajudicial', autorNome: 'Segurado C', honorariosFixados: '900' });
     const l = linhaHonorarios(await (await import('../src/db.js')).db.records.get(a.id));
-    expect(l).toMatchObject({ sistema: 'eproc', fixado: 1000, recebido: 300, saldo: 700, situacao: 'Adiantamento recebido', adiantamento: 300 });
+    expect(l).toMatchObject({ sistema: 'eproc', fixado: 1000, recebido: 300, saldo: 700, situacao: 'Adiantamento recebido', adiantamento: 0 });
     const d = await relatorioHonorariosDados();
     expect(d.linhas.map((x) => x.partes)).toEqual(['Autor A × INSS']);
     expect((await relatorioHonorariosDados({ incluirQuitados: true })).linhas.length).toBe(2);
@@ -54,4 +54,13 @@ describe('honorários das perícias judiciais', () => {
     expect(r.fixado).toBe('1.086,00');
     expect(linhaHonorarios(await db.records.get(c.id))).toMatchObject({ fixado: 1086, recebido: 325.8, saldo: 760.2 });
   });
+  it('previdenciário na Justiça Federal ou na competência delegada: sem adiantamento', async () => {
+    const { linhaHonorarios } = await import('../src/honorarios.js');
+    const base = { tipoAtuacao: 'Judicial', papel: 'Perito do Juízo', materia: 'Previdenciária', reuNome: 'Instituto Nacional do Seguro Social – INSS', honorariosFixados: '724,00', honorariosForma: 'Adiantamento no início e saldo ao final' };
+    expect(linhaHonorarios({ id: 'a', data: { ...base, justica: 'Justiça Federal' } }).adiantamento).toBe(0);
+    expect(linhaHonorarios({ id: 'b', data: { ...base, justica: 'Justiça Estadual – competência delegada (previdenciária)' } }).adiantamento).toBe(0);
+    expect(linhaHonorarios({ id: 'c', data: { ...base, justica: 'Justiça Federal', honorariosAdiantamento: '200,00' } }).adiantamento).toBe(200);
+    expect(linhaHonorarios({ id: 'd', data: { ...base, materia: 'Trabalhista', reuNome: 'Empresa X', justica: 'Justiça Estadual – Vara Cível' } }).adiantamento).toBe(362);
+  });
 });
+

@@ -1,3 +1,4 @@
+import { configGemini, salvarConfigGemini, testarGemini } from '../gemini.js';
 import { useEffect, useState } from 'preact/hooks';
 import { db, getMeta, setMeta, restore } from '../db.js';
 import { onSyncState, parseConfig, iniciarSync, entrar, sair, sincronizarAgora, avisarAlteracao } from '../sync.js';
@@ -19,7 +20,7 @@ import { obterAnexo } from '../sync.js';
 import { updateFields, softDelete } from '../db.js';
 import { configClaude, salvarConfigClaude, testarClaude, MODELOS_CLAUDE, ESFORCOS, OPCOES_CACHE } from '../claudeApi.js';
 
-const ABAS = [['meus-dados', 'Meus dados'], ['claude', 'Claude (API)'], ['nuvem', 'Nuvem'], ['backup', 'Backup'], ['antigo', 'App antigo'], ['equipamentos', 'Equipamentos'], ['arts', 'ARTs'], ['recebimentos', 'Recebimentos'], ['lixeira', 'Lixeira'], ['aparelho', 'Este aparelho']];
+const ABAS = [['meus-dados', 'Meus dados'], ['claude', 'Claude (API)'], ['gemini', 'Gemini (transcrição)'], ['nuvem', 'Nuvem'], ['backup', 'Backup'], ['antigo', 'App antigo'], ['equipamentos', 'Equipamentos'], ['arts', 'ARTs'], ['recebimentos', 'Recebimentos'], ['lixeira', 'Lixeira'], ['aparelho', 'Este aparelho']];
 
 // Validade da calibração: a data informada em "Próxima calibração" ou, na falta dela, 12 meses (prática dos laboratórios RBC)
 export function situacaoCalibracao(d) {
@@ -99,6 +100,7 @@ export function Config({ aba }) {
       <nav class="abas">{ABAS.map(([k, r]) => <a href={`#/config/${k}`} class={aba === k ? 'ativo' : ''}>{r}</a>)}</nav>
       {aba === 'meus-dados' && <MeusDados />}
       {aba === 'claude' && <ClaudeApi />}
+      {aba === 'gemini' && <GeminiApi />}
       {aba === 'nuvem' && <Nuvem />}
       {aba === 'backup' && <Backup />}
       {aba === 'antigo' && <Antigo />}
@@ -435,6 +437,44 @@ function OrganizarNomes() {
 }
 
 // Chave de API e modelo do Claude: ficam só neste aparelho (não vão para a nuvem do app)
+function GeminiApi() {
+  const [cfg, setCfg] = useState(configGemini());
+  const [ver, setVer] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [testando, setTestando] = useState(false);
+  const muda = (k, val) => { const novo = { ...cfg, [k]: val }; setCfg(novo); salvarConfigGemini({ [k]: val }); setMsg(''); };
+  const testar = async () => {
+    setTestando(true); setMsg('');
+    try { const modelo = await testarGemini(cfg.chave); salvarConfigGemini({ modelo: cfg.modelo || modelo }); setCfg(configGemini()); setMsg(`✓ Conexão funcionando. Modelo da transcrição: ${modelo}.`); }
+    catch (e) { setMsg(`✗ ${e.message}`); } finally { setTestando(false); }
+  };
+  return (
+    <div class="grade">
+      <section class="bloco largo">
+        <h3>Gemini para transcrever as gravações</h3>
+        <p>Com a chave configurada, cada gravação do caso (entrevista online e áudios da vistoria) ganha o botão <b>📝 Transcrever com o Gemini</b>: o app converte o áudio em MP3, envia ao Gemini e guarda a transcrição no caso, com a identificação de quem fala; depois ela segue para o Claude junto com as anotações. A chave fica só neste aparelho.</p>
+        <ol class="passos">
+          <li>Abra <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> com a sua conta Google e toque em <b>Criar chave de API</b>.</li>
+          <li>Para uso profissional (dados de clientes), ative o <b>faturamento</b> no projeto: no plano gratuito o Google pode usar o conteúdo para melhorar os produtos. Uma entrevista de 20 min custa poucos centavos de dólar.</li>
+          <li>Cole a chave abaixo e toque em <b>Testar conexão</b>.</li>
+        </ol>
+        <label class="campo"><span class="rotulo">Chave de API do Gemini (começa com AIza)</span>
+          <input type={ver ? 'text' : 'password'} value={cfg.chave} autocomplete="off" onInput={(e) => muda('chave', e.currentTarget.value.trim())} placeholder="AIza..." />
+        </label>
+        <div class="linha-botoes">
+          <button type="button" class="sec mini" onClick={() => setVer(!ver)}>{ver ? 'Ocultar' : 'Mostrar'}</button>
+          {cfg.chave && <button type="button" class="sec mini perigo" onClick={async () => { if (await confirmar('Apagar a chave do Gemini deste aparelho?')) muda('chave', ''); }}>Apagar chave</button>}
+        </div>
+        <label class="campo"><span class="rotulo">Modelo (em branco = o app escolhe o "flash" mais novo da conta)</span>
+          <input value={cfg.modelo} onInput={(e) => muda('modelo', e.currentTarget.value.trim())} placeholder="escolhido no teste" />
+        </label>
+        <div class="linha-botoes"><button type="button" class="primario" disabled={!cfg.chave || testando} onClick={testar}>{testando ? 'Testando…' : 'Testar conexão'}</button></div>
+        {msg && <p class={msg.startsWith('✓') ? 'ok-msg' : 'erro-msg'}>{msg}</p>}
+      </section>
+    </div>
+  );
+}
+
 function ClaudeApi() {
   const [cfg, setCfg] = useState(configClaude());
   const [ver, setVer] = useState(false);

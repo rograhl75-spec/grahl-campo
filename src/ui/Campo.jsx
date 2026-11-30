@@ -1068,6 +1068,7 @@ function EntrevistaOnline({ rec, iniciar }) {
 function AnotacoesDiligencia({ rec, meet = false }) {
   // entrevista sem vistoria no local: a instrução do Claude é a de entrevista (vínculos), sem postos nem medições
   const entrevista = meet || /^(Remota|Entrevista presencial|Documental)/.test(String(rec.data.modalidade || '')) || (ehParecerTecnico(rec.data) && !/^Presencial/.test(String(rec.data.modalidade || '')));
+  const [corrigir, setCorrigir] = useState(false);
   const [criarNovos, setCriarNovos] = useState(false);
   const [etapas, setEtapas] = useState([]); // passos do "Concluir entrevista"
   const [aberto, setAberto] = useState(meet);
@@ -1114,7 +1115,7 @@ function AnotacoesDiligencia({ rec, meet = false }) {
   const copiar = async () => {
     const lista = await todos();
     if (!lista.length) { setErro('Anexe um arquivo ou cole o texto das anotações.'); return; }
-    const p = await promptAnotacoes(rec, lista, { entrevista });
+    const p = await promptAnotacoes(rec, lista, { entrevista, corrigir });
     try { await navigator.clipboard.writeText(p); setMsg('Instrução copiada com as anotações. Cole numa conversa nova no Claude (anexe também os relatórios dos medidores e as imagens, se houver) e traga a resposta para o campo abaixo.'); }
     catch (err) { setErro('Não foi possível copiar automaticamente.'); }
   };
@@ -1153,12 +1154,12 @@ function AnotacoesDiligencia({ rec, meet = false }) {
     } catch (err) { setErro(`Não foi possível concluir: ${err.message || err}`); }
   };
   const aplicar = async () => {
-    const r = await aplicarIA(rec.id, previa, { substituir: false, criarPeriodos: criarNovos });
+    const r = await aplicarIA(rec.id, previa, { substituir: corrigir, criarPeriodos: criarNovos });
     if (previa.caso.fase && faseAvanca(rec.data.fase, previa.caso.fase)) await updateFields(rec.id, { fase: previa.caso.fase });
     avisarAlteracao();
     const rev = await pedirRevisao(rec.id, meet ? 'importação da entrevista online' : 'importação das anotações');
-    setMsg((rev === 'iniciada' ? 'O Claude está revisando a coleta (resultado em "Revisar a coleta", abaixo). ' : rev === 'pendente' ? 'Sem conexão: a revisão do Claude roda quando a internet voltar. ' : '') + `${r.periodosAtualizados ? `${r.periodosAtualizados} vínculo(s) atualizado(s). ` : ''}${r.naoReconhecidos?.length ? `ATENÇÃO: não reconhecidos no cadastro (nada gravado): ${r.naoReconhecidos.join('; ')} – marque "Criar os vínculos citados" e aplique de novo, se forem vínculos novos. ` : ''}Aplicado: ${r.campos} campo(s) da diligência, ${r.postos} posto(s), ${r.medicoes} medição(ões), ${r.respostas} resposta(s). Os vínculos foram só completados (nada que você já tinha escrito foi trocado). Confira os postos e as medições abaixo.`);
-    setPrevia(null); setJson('');
+    setMsg((rev === 'iniciada' ? 'O Claude está revisando a coleta (resultado em "Revisar a coleta", abaixo). ' : rev === 'pendente' ? 'Sem conexão: a revisão do Claude roda quando a internet voltar. ' : '') + `${r.periodosAtualizados ? `${r.periodosAtualizados} vínculo(s) atualizado(s). ` : ''}${r.naoReconhecidos?.length ? `ATENÇÃO: não reconhecidos no cadastro (nada gravado): ${r.naoReconhecidos.join('; ')} – marque "Criar os vínculos citados" e aplique de novo, se forem vínculos novos. ` : ''}Aplicado: ${r.campos} campo(s) da diligência, ${r.postos} posto(s), ${r.medicoes} medição(ões), ${r.respostas} resposta(s). ${corrigir ? 'Os campos citados nas anotações foram corrigidos pelo texto novo.' : 'Os vínculos foram só completados (nada que você já tinha escrito foi trocado).'} Confira os postos e as medições abaixo.`);
+    setPrevia(null); setJson(''); setCorrigir(false);
   };
 
   if (!aberto) {
@@ -1192,8 +1193,9 @@ function AnotacoesDiligencia({ rec, meet = false }) {
       <label class="campo campo-area"><span class="rotulo">{meet ? 'Texto das anotações do Gemini ou da transcrição do Meet' : 'Texto da nota do Google Keep (ou outro texto)'}</span>
         <textarea rows={5} value={colado} onInput={(e) => setColado(e.currentTarget.value)} placeholder={meet ? 'No Google Docs: Ctrl+A, Ctrl+C e cole aqui.' : 'No Keep: abra a nota, selecione todo o texto, copie e cole aqui.'} />
       </label>
+      {!entrevista && <label class="check"><input type="checkbox" checked={corrigir} onChange={(e) => setCorrigir(e.currentTarget.checked)} /> Estas anotações são correções de dados já lançados (apagar pendências resolvidas, trocar dados, refazer legendas): o Claude devolve o texto integral corrigido e o app substitui os campos citados</label>}
       <BotaoClaudeDireto rotulo="Enviar as anotações direto ao Claude" permitirArquivos rotuloArquivos="Anexar fotos de anotações em papel (opcional)"
-        instrucao={async () => { const lista = await todos(); if (!lista.length) throw new Error('Anexe um arquivo ou cole o texto das anotações.'); return promptAnotacoes(rec, lista, { entrevista }); }}
+        instrucao={async () => { const lista = await todos(); if (!lista.length) throw new Error('Anexe um arquivo ou cole o texto das anotações.'); return promptAnotacoes(rec, lista, { entrevista, corrigir }); }}
         onResposta={(t) => { setJson(t); try { setPrevia(lerJsonIA(t)); setErro(''); return 'Confira a prévia abaixo e toque em "Aplicar ao caso".'; } catch (err) { setPrevia(null); setErro(err.message); return ''; } }} />
       <ModoManual rotulo="Alternativa sem a chave de API (ou para colar uma resposta do claude.ai)">
         <p class="dica">Copie a instrução (já leva o texto das anotações, os vínculos, os postos e os quesitos), cole numa conversa nova no Claude com os relatórios e fotos anexados e traga a resposta (o bloco que começa com <code>{'{'}</code>) para o campo abaixo.</p>
@@ -1208,7 +1210,7 @@ function AnotacoesDiligencia({ rec, meet = false }) {
         <div class="previa">
           <p><b>Prévia:</b> {Object.keys(previa.caso).length} campo(s) da diligência, {previa.postos.length} posto(s) com {previa.postos.reduce((n, p) => n + p.medicoes.length, 0)} medição(ões), {previa.periodos.length} vínculo(s) com informações da entrevista, {previa.quesitos.filter((q) => q.resposta).length} resposta(s) a quesitos.</p>
           <ul>{previa.postos.map((p) => <li><b>{p.nome || 'posto sem nome'}</b>: {p.medicoes.map((m) => m.agente).join(', ') || 'sem medições'}</li>)}</ul>
-          <p class="dica">Nada do que já está preenchido será trocado; o app só completa campos vazios{entrevista ? '' : ' e acrescenta postos e medições novos'}. Vínculo da mesma empresa com o início até 60 dias diferente é reconhecido como o mesmo.</p>
+          <p class="dica">{corrigir ? 'Os campos que vierem preenchidos nesta prévia substituem o que já está no caso (correção). Os demais ficam como estão.' : `Nada do que já está preenchido será trocado; o app só completa campos vazios${entrevista ? '' : ' e acrescenta postos e medições novos'}.`} Vínculo da mesma empresa com o início até 60 dias diferente é reconhecido como o mesmo.</p>
           <label class="check"><input type="checkbox" checked={criarNovos} onChange={(e) => setCriarNovos(e.currentTarget.checked)} /> Criar os vínculos citados que ainda não estão no caso</label>
           <div class="linha-botoes"><button type="button" class="primario" onClick={aplicar}>{entrevista ? 'Aplicar e revisar' : 'Aplicar ao caso'}</button></div>
         </div>

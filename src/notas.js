@@ -77,7 +77,7 @@ export async function lerAnotacao(file) {
 
 // Instrução para o Claude: situação (diligência feita, laudo por escrever), vínculos e postos já cadastrados,
 // e as anotações transcritas
-export async function promptAnotacoes(caso, textos, { entrevista = false } = {}) {
+export async function promptAnotacoes(caso, textos, { entrevista = false, corrigir = false } = {}) {
   const c = caso.data;
   const periodos = (await caseChildren(caso.id, 'periodo')).sort((a, b) => String(a.data.inicio).localeCompare(String(b.data.inicio)));
   const postos = await caseChildren(caso.id, 'posto');
@@ -121,6 +121,20 @@ Fidelidade: use só o que está nas anotações e nos relatórios anexados. Não
     if (ref) L.push(ref);
   }
   L.push(FORMATO_DILIGENCIA);
+  if (corrigir) {
+    // modo correção: o texto atual dos campos vai junto, para o Claude devolver o texto integral já corrigido
+    const fotos = await caseChildren(caso.id, 'foto'); // mesma ordem que o app usa ao aplicar as legendas
+    const camposCaso = Object.entries(c).filter(([k, v]) => typeof v === 'string' && v.trim() && !/^(roteiroCampo|revisao|ciente_|ts$)/.test(k) && v.length < 6000);
+    L.push(`MODO CORREÇÃO – as anotações abaixo são CORREÇÕES do perito a dados já lançados no app. Devolva SOMENTE os campos que as anotações mandam corrigir, cada um com o TEXTO INTEGRAL já corrigido: o texto atual (abaixo) com a correção aplicada – pendências resolvidas sem os [[ ]] e com o texto final, dados trocados, o resto do texto preservado palavra por palavra. Nunca devolva só o trecho novo (ele substituiria o campo inteiro). Campos que não mudam ficam fora do JSON. Legendas de fotos: em "fotos", com o número da foto na ordem do app (abaixo) e a legenda nova.
+TEXTO ATUAL DOS CAMPOS DO CASO (chave: texto):
+${camposCaso.map(([k, v]) => `- ${k}: ${v}`).join('\n')}
+POSTOS (nome – campo: texto):
+${postos.map((p) => Object.entries(p.data).filter(([, v]) => typeof v === 'string' && v.trim()).map(([k, v]) => `- ${p.data.nome || 'posto'} – ${k}: ${v}`).join('\n')).join('\n') || '- nenhum'}
+VÍNCULOS (empresa e datas – campo: texto):
+${periodos.map((r) => Object.entries(r.data).filter(([, v]) => typeof v === 'string' && v.trim()).map(([k, v]) => `- ${r.data.empresa || ''} (${r.data.inicio || ''} a ${r.data.fim || 'atual'}) – ${k}: ${v}`).join('\n')).join('\n') || '- nenhum'}
+FOTOS (número na ordem do app: legenda atual):
+${fotos.map((f, i) => `- Foto ${i + 1}: ${f.data.legenda || '(sem legenda)'}`).join('\n') || '- nenhuma'}`);
+  }
   L.push(`ANOTAÇÕES DA DILIGÊNCIA:\n${textos.map((t) => `===== ${t.nome} =====\n${t.texto || '(sem texto extraído – arquivo anexado à conversa)'}`).join('\n\n')}`);
   return L.join('\n\n');
 }

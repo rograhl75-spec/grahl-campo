@@ -305,9 +305,16 @@ export function VeiculoDoPeriodo({ r, abertoInicial }) {
     const s = await sugerirParaVinculo({ caseId: r.caseId, data: { ...r.data, veiculoTipo: tipoBusca() } });
     setRes(s.bloqueado ? { bloqueado: true } : paraResultadoBusca(s));
   };
+  const [msgPar, setMsgPar] = useState('');
   const escolher = async (tipo, p) => {
-    await updateFields(r.id, tipo === 'ruido' ? { paradigmaRuido: p.data.codigo } : { paradigmaVibracao: p.data.codigo });
+    await updateFields(r.id, tipo === 'ruido' ? { paradigmaRuido: p.data.codigo } : { paradigmaVibracao: p.data.codigo, semVibracao: '' });
     avisarAlteracao();
+    setMsgPar(`✓ ${p.data.codigo} passou a ser o paradigma de ${tipo === 'ruido' ? 'ruído' : 'vibração'} deste vínculo.`);
+  };
+  const semVib = async () => {
+    await updateFields(r.id, { paradigmaVibracao: '', semVibracao: 'Sim' });
+    avisarAlteracao();
+    setMsgPar('✓ Vibração de corpo inteiro não será avaliada neste vínculo; o documento registra a limitação (sem paradigma compatível).');
   };
   if (!aberto) return <button type="button" class="mini" onClick={() => setAberto(true)}><Icone nome="caminhao" /> Veículo, paradigma e penosidade (motorista / operador)</button>;
   return (
@@ -335,7 +342,14 @@ export function VeiculoDoPeriodo({ r, abertoInicial }) {
         <CopiarDoVinculo r={r} />
       </div>
       {res?.bloqueado && <p class="dica">Perícia judicial: o app não sugere paradigmas do banco. Para usar, marque em "Paradigmas dos vínculos" que o juízo indicou o uso de medições anteriores, ou use as medições dos laudos juntados aos autos.</p>}
-      {res && !res.bloqueado && <ResultadoBusca res={res} onEscolher={escolher} />}
+      {res && !res.bloqueado && <ResultadoBusca res={res} onEscolher={escolher} atual={{ ruido: r.data.paradigmaRuido, vibracao: r.data.paradigmaVibracao }} />}
+      <div class="linha-botoes">
+        <small class="dica">Em uso: ruído <b>{r.data.paradigmaRuido || '—'}</b> · vibração <b>{r.data.semVibracao === 'Sim' ? 'não avaliada' : r.data.paradigmaVibracao || '—'}</b></small>
+        {r.data.semVibracao === 'Sim'
+          ? <button type="button" class="mini sec" onClick={async () => { await updateFields(r.id, { semVibracao: '' }); avisarAlteracao(); setMsgPar('Vibração volta a ser avaliada: escolha o paradigma.'); }}>Voltar a avaliar a vibração</button>
+          : <button type="button" class="mini sec" onClick={semVib}>Não avaliar a vibração neste vínculo</button>}
+      </div>
+      {msgPar && <p class="ok-msg">{msgPar}</p>}
       {res && !res.bloqueado && !res.ruido.length && !res.vibracao.length && <FichaPesquisa r={r} familia={res.familia || familiaDoGrupo(r.data.grupoVeiculo)} />}
       <details class="mt" open={!!(r.data.jornadaSemanal || r.data.penosidadeConclusao)}>
         <summary><b>Penosidade (motorista / cobrador – a partir de 29/04/1995)</b></summary>
@@ -468,7 +482,7 @@ export function ParadigmasDosVinculos({ rec }) {
       if (!s) continue;
       const mud = {};
       if (!r.data.paradigmaRuido && s.ruido) mud.paradigmaRuido = s.ruido.p.data.codigo;
-      if (!r.data.paradigmaVibracao && s.vibracao) mud.paradigmaVibracao = s.vibracao.p.data.codigo;
+      if (!r.data.paradigmaVibracao && r.data.semVibracao !== 'Sim' && s.vibracao) mud.paradigmaVibracao = s.vibracao.p.data.codigo;
       if (Object.keys(mud).length) { await updateFields(r.id, mud); n++; }
     }
     avisarAlteracao();

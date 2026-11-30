@@ -193,6 +193,24 @@ export async function adicionarParadigmas(veiculos, { anexoId = '', processoAuto
 }
 
 export const LIMITE_NUVEM = 39 * 1024 * 1024; // acima disso o arquivo fica só neste aparelho
+// Mesmo arquivo (nome e tamanho) já registrado no caso: não cria registro repetido. Se o arquivo já está neste
+// aparelho, nada muda ('mesmo'); se o registro existe mas o arquivo não está aqui (anexado em outro aparelho, ou
+// envio à nuvem interrompido), o arquivo é guardado no próprio registro ('restaurado'). Senão, registro novo ('novo').
+export async function guardarAnexoSemRepetir(file, descricao = '', caseId = null) {
+  if (caseId) {
+    const iguais = (await db.records.where('[caseId+kind]').equals([caseId, 'anexo']).toArray())
+      .filter((r) => !r.deleted && r.data.descricao === descricao && r.data.nome === file.name && Number(r.data.tamanho) === file.size);
+    if (iguais.length) {
+      const r = iguais[0];
+      if (await db.blobs.get(r.id)) return { id: r.id, situacao: 'mesmo' };
+      const soLocal = file.size > LIMITE_NUVEM;
+      await db.blobs.put({ id: r.id, blob: file, uploaded: soLocal ? 2 : 0, mime: file.type || 'application/pdf' });
+      return { id: r.id, situacao: 'restaurado' };
+    }
+  }
+  return { id: await guardarAnexo(file, descricao, caseId), situacao: 'novo' };
+}
+
 export async function guardarAnexo(file, descricao = '', caseId = null) {
   const soLocal = file.size > LIMITE_NUVEM;
   const rec = await createRecord('anexo', caseId, { nome: file.name, tamanho: file.size, mime: file.type || 'application/pdf', descricao, soLocal });

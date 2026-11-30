@@ -45,7 +45,16 @@ export async function revisarColeta(caseId, motivo = 'pedido do perito') {
   avisarAlteracao();
   try {
     const roteiro = await lerRoteiro(caseId);
-    const instrucao = await promptRevisaoCampo(caseId, await pendenciasDoCaso(caseId).catch(() => []), roteiro ? roteiroEmTexto(roteiro) : '');
+    // revisão anterior: o que o perito marcou como feito ou dispensado não volta; o resto só volta se ainda valer
+    const ant = (await db.records.get(caseId))?.data?.revisaoCampo;
+    let anterior = '';
+    if (ant && typeof ant === 'object' && ant.texto) {
+      const its = itensDaRevisao(ant.texto).filter((x) => x.tipo === 'item');
+      const feitos = its.filter((x) => (ant.feitos || {})[x.i]).map((x) => `- ${x.t}`);
+      const abertos = its.filter((x) => !(ant.feitos || {})[x.i]).map((x) => `- ${x.t}`);
+      anterior = `${feitos.length ? `MARCADOS PELO PERITO COMO FEITOS OU DISPENSADOS (não repita nenhum, nem reformulado):\n${feitos.join('\n')}\n` : ''}${abertos.length ? `AINDA ABERTOS NA REVISÃO ANTERIOR (repita só se os dados atuais mostrarem que continuam valendo; o que já foi corrigido no app sai da lista):\n${abertos.join('\n')}` : ''}`;
+    }
+    const instrucao = await promptRevisaoCampo(caseId, await pendenciasDoCaso(caseId).catch(() => []), roteiro ? roteiroEmTexto(roteiro) : '', anterior);
     const r = await perguntarClaude({ instrucao, anexos: await anexosDosAutos(caseId), maxTokens: 16000 });
     const texto = typeof r === 'string' ? r : String(r?.texto || '');
     if (!texto.trim()) throw new Error('o Claude não devolveu texto');

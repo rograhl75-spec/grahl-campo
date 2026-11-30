@@ -880,9 +880,12 @@ export function quadrosParadigmasMetodologia(d, dados) {
       ...usados.map((p) => {
         const x = p.data;
         const partes = [];
-        if (x.ruidoEquip) partes.push(`${x.ruidoEquip}${x.ruidoSerie ? `, SN ${x.ruidoSerie}` : ''}${x.ruidoCert ? `, certificado ${x.ruidoCert}` : ''}${x.ruidoCertData ? ` (${x.ruidoCertData})` : ''}${certificadoVencido(x.ruidoCertData, x.dataMedicao, dados.regraCertMeses) ? ` [[VERIFICAR: certificado com mais de ${dados.regraCertMeses} meses na data da medição]]` : ''}`);
+        // paradigma da base: certificado fora da época da medição não é citado (cita-se o instrumento e a série)
+        const certR = !certificadoVencido(x.ruidoCertData, x.dataMedicao, dados.regraCertMeses);
+        if (x.ruidoEquip) partes.push(`${x.ruidoEquip}${x.ruidoSerie ? `, SN ${x.ruidoSerie}` : ''}${certR && x.ruidoCert ? `, certificado ${x.ruidoCert}` : ''}${certR && x.ruidoCertData ? ` (${x.ruidoCertData})` : ''}`);
         if (x.calibEquip) partes.push(`${/^calibrador/i.test(x.calibEquip) ? '' : 'calibrador '}${x.calibEquip}${x.calibSerie ? `, SN ${x.calibSerie}` : ''}${x.calibCertData ? ` (${x.calibCertData})` : ''}`);
-        if (x.vibEquip) partes.push(`${x.vibEquip}${x.vibSerie ? `, série ${x.vibSerie}` : ''}${x.vibCertData ? ` (calibrado em ${x.vibCertData})` : ''}${certificadoVencido(x.vibCertData, x.dataMedicao, dados.regraCertMeses) ? ` [[VERIFICAR: certificado com mais de ${dados.regraCertMeses} meses]]` : ''}`);
+        const certV = !certificadoVencido(x.vibCertData, x.dataMedicao, dados.regraCertMeses);
+        if (x.vibEquip) partes.push(`${x.vibEquip}${x.vibSerie ? `, série ${x.vibSerie}` : ''}${certV && x.vibCertData ? ` (calibrado em ${x.vibCertData})` : ''}`);
         return [rotuloParadigma(p), citacaoDe(p) || '', partes.join('; ') || (deTerceiro(p) ? 'não informada no laudo de origem' : '[[instrumentação]]')];
       })], { larguras: [0.22, 0.28, 0.5], tam: 8.5, alinhar: 'left', semRevisao: true, fonte: 'Relatórios de medição dos laudos de origem.' });
   }
@@ -1172,6 +1175,8 @@ export function fichaParadigma(d, p, dados) {
     num(x.duracaoRuidoMin, 1) && `amostra de ${num(x.duracaoRuidoMin, 1)} min`].filter(Boolean);
   const vci = [num(x.arep) && `aceleração (arep) de ${num(x.arep)} m/s²`, num(x.arenLaudo) && `aren de ${num(x.arenLaudo)} m/s²`, num(x.vdvrLaudo) && `VDVR de ${num(x.vdvrLaudo)} m/s^1,75`,
     n(x.eixoDominante) && `eixo dominante ${n(x.eixoDominante)}`, n(x.tempoVibracao) && `amostra de ${n(x.tempoVibracao)}`].filter(Boolean);
+  // certificado fora da época da medição não é citado (cita-se o instrumento e a série)
+  const okR = !certificadoVencido(x.ruidoCertData, x.dataMedicao), okV = !certificadoVencido(x.vibCertData, x.dataMedicao);
   const linhas = [
     ['Veículo ou máquina', [n(x.tipo), [n(x.marca), n(x.modelo)].filter(Boolean).join(' ')].filter(Boolean).join(' – ')],
     ['Ano de fabricação', ano || (epoca ? `não informado no laudo de origem (modelo fabricado em ${epoca})` : 'não informado no laudo de origem')],
@@ -1181,8 +1186,8 @@ export function fichaParadigma(d, p, dados) {
     ['Ruído', ruido.join('; ')],
     ['Vibração de corpo inteiro', vci.join('; ')],
     ['Vibração de mãos e braços', num(x.arenVmb) && `aren de ${num(x.arenVmb)} m/s²`],
-    ['Instrumentos', [n(x.ruidoEquip) && `${n(x.ruidoEquip)}${x.ruidoSerie ? `, série ${x.ruidoSerie}` : ''}${n(x.ruidoCert) ? `, certificado ${n(x.ruidoCert)}` : ''}${n(x.ruidoCertData) ? ` de ${n(x.ruidoCertData)}` : ''}`,
-      n(x.vibEquip) && `${n(x.vibEquip)}${x.vibSerie ? `, série ${x.vibSerie}` : ''}${n(x.vibCertData) ? `, certificado de ${n(x.vibCertData)}` : ''}`].filter(Boolean).join('\n')],
+    ['Instrumentos', [n(x.ruidoEquip) && `${n(x.ruidoEquip)}${x.ruidoSerie ? `, série ${x.ruidoSerie}` : ''}${okR && n(x.ruidoCert) ? `, certificado ${n(x.ruidoCert)}` : ''}${okR && n(x.ruidoCertData) ? ` de ${n(x.ruidoCertData)}` : ''}`,
+      n(x.vibEquip) && `${n(x.vibEquip)}${x.vibSerie ? `, série ${x.vibSerie}` : ''}${okV && n(x.vibCertData) ? `, certificado de ${n(x.vibCertData)}` : ''}`].filter(Boolean).join('\n')],
   ].filter(([, v]) => String(v || '').trim());
   return d.quadro(`Ficha do paradigma ${rotuloParadigma(p)}`, [['Item', 'Registro'], ...linhas],
     { larguras: [0.26, 0.74], tam: 9, alinhar: 'left', semRevisao: true,

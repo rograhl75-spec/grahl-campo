@@ -2,6 +2,7 @@ import { useEffect } from 'preact/hooks';
 import { Component } from 'preact';
 import { db, softDelete, updateFields } from '../db.js';
 import { avisarAlteracao } from '../sync.js';
+import { MODELOS_TRABALHO, etapaDaFase, MODALIDADE_AVALIACAO } from '../schema.js';
 import {
   TIPO_ATUACAO, JUSTICA, MATERIA, PAPEL, OBJETO, FASE, CONTRATADO_POR, CAMPOS_ACIDENTE, ehAcidente, CAMPOS_PROCESSO, CAMPOS_PARTES, CAMPOS_PRAZOS, CAMPOS_HONORARIOS, CAMPOS_RECEBIMENTO_HON, CAMPOS_PPP, tituloCaso, contextoLegal, ehParecerTecnico, FINALIDADE_PARECER, faseComVistoriaMarcada } from '../schema.js';
 import { useLive, ir } from './hooks.js';
@@ -19,10 +20,10 @@ import { confirmar } from './dialogo.jsx';
 // 1 Autos (dados do caso, PDF do processo, vínculos, agentes e quesitos) → 2 Campo (diligência, anotações,
 // medições e fotos) → 3 Laudo (o documento principal) → 4 Petições (honorários, agendamento, suplementares…)
 export const ETAPAS = [
-  { k: 'autos', n: 1, rot: 'Autos', o: 'anexe o PDF do processo e extraia tudo com o Claude (dados do caso, vínculos e quesitos)' },
+  { k: 'autos', n: 1, rot: 'Autos', o: 'anexe o PDF do processo e extraia tudo com o Claude (dados do caso, vínculos e quesitos)', rotExtra: 'Documentos', oExtra: 'anexe os documentos do segurado ou da empresa (CTPS, CNIS, PPP, laudos) e extraia tudo com o Claude' },
   { k: 'campo', n: 2, rot: 'Campo', o: 'registre ou importe as anotações da diligência, as medições e as fotos' },
   { k: 'laudo', n: 3, rot: 'Laudo', o: 'responda os quesitos e redija o laudo com o Claude' },
-  { k: 'peticoes', n: 4, rot: 'Petições', o: 'honorários, agendamento, suplementares, pagamento' },
+  { k: 'peticoes', n: 4, rot: 'Petições', o: 'honorários, aceite, agendamento, suplementares, pagamento' },
 ];
 // endereços antigos (6 etapas) → etapa nova e a seção dentro dela
 const ALIAS = { resumo: 'autos', cadastro: 'autos', preparacao: 'autos', quesitos: 'autos', fotos: 'campo', documentos: 'laudo' };
@@ -60,7 +61,11 @@ export function Caso({ id, aba }) {
   const secao = SECAO[aba];
   aba = ALIAS[aba] || aba || 'autos';
   const feitas = etapasFeitas(rec.data, contagem);
-  const proxima = ETAPAS.find((e) => e.k !== 'peticoes' && !feitas[e.k]);
+  const extraJ = rec.data.tipoAtuacao === 'Extrajudicial';
+  // próximo passo: pela fase do caso (aceite e agendamento → Petições; diligência marcada → Campo; depois → Laudo…)
+  const kFase = etapaDaFase(rec.data);
+  const proxima = !rec.data.tipoAtuacao ? null : (kFase === 'autos' || !kFase) && !feitas.autos ? ETAPAS[0] : kFase ? ETAPAS.find((e) => e.k === kFase) : null;
+  const textoEtapa = (e) => (extraJ && e.oExtra ? e.oExtra : e.k === 'laudo' && !contagem.quesito ? 'redija o laudo ou o parecer com o Claude e gere o Word' : e.k === 'peticoes' && kFase === 'peticoes' && ['A preparar', 'Aguardando depósito dos honorários'].includes(rec.data.fase || 'A preparar') ? 'aceite, honorários e data da perícia' : e.o);
   const n = { autos: contagem.quesito, campo: (contagem.foto || 0) + (contagem.medicao || 0) || undefined };
   return (
     <div class="pagina caso">
@@ -74,32 +79,33 @@ export function Caso({ id, aba }) {
           </div>
           <h1>{rec.data.autorNome || rec.data.contratante || 'Caso sem nome'}</h1>
           {rec.data.reuNome && <div class="caso-reu">× {rec.data.reuNome}</div>}
-          <div class="caso-sub">{rec.data.numero || 'sem número'}{rec.data.juizo ? ` · ${rec.data.juizo}` : ''}</div>
+          <div class="caso-sub">{extraJ ? (rec.data.objeto || []).join(' · ') : rec.data.numero || 'sem número'}{rec.data.juizo ? ` · ${rec.data.juizo}` : ''}</div>
         </div>
       </div>
       <nav class="abas etapas">
         {ETAPAS.map((e) => (
           <a href={`#/caso/${id}/${e.k}`} class={`${aba === e.k ? 'ativo' : ''} ${feitas[e.k] ? 'feita' : ''}`} title={feitas[e.k] ? `Etapa ${e.n} – concluída` : `Etapa ${e.n}`}>
-            <span class="num">{e.n}</span>{e.rot}{feitas[e.k] ? <span class="feita-ok" aria-label="concluída">✓</span> : null}{n[e.k] ? <span class="contador">{n[e.k]}</span> : null}
+            <span class="num">{e.n}</span>{extraJ && e.rotExtra ? e.rotExtra : e.rot}{feitas[e.k] ? <span class="feita-ok" aria-label="concluída">✓</span> : null}{n[e.k] ? <span class="contador">{n[e.k]}</span> : null}
           </a>
         ))}
         {rec.data.legado && <a href={`#/caso/${id}/antigo`} class={`extra ${aba === 'antigo' ? 'ativo' : ''}`}><Icone nome="pasta" /> App antigo</a>}
       </nav>
       {proxima && proxima.k !== aba && (
-        <a class="proximo-passo" href={`#/caso/${id}/${proxima.k}`}>➜ Próximo passo: <b>{proxima.n}. {proxima.rot}</b> – {proxima.o}</a>
+        <a class="proximo-passo" href={`#/caso/${id}/${proxima.k}`}>➜ Próximo passo: <b>{proxima.n}. {extraJ && proxima.rotExtra ? proxima.rotExtra : proxima.rot}</b> – {textoEtapa(proxima)}</a>
       )}
       {secao && <IrParaSecao id={secao} />}
-      {aba === 'autos' && <ProtegeTela chave={`${rec.id}-autos`}><>
+      {!rec.data.tipoAtuacao && <EscolherTrabalho rec={rec} />}
+      {rec.data.tipoAtuacao && aba === 'autos' && <ProtegeTela chave={`${rec.id}-autos`}><>
         <Preparacao rec={rec} dadosDoCaso={
           <details id="sec-cadastro" class="secao-etapa largo" open={!rec.data.tipoAtuacao || !rec.data.papel || secao === 'sec-cadastro'}>
             <summary><b>Dados do caso</b> <small class="dica">{resumoCaso(rec.data)}</small></summary>
             <Resumo rec={rec} />
           </details>} />
-        <section id="sec-quesitos" class="secao-etapa"><h2 class="titulo-secao">Quesitos</h2><Quesitos rec={rec} /></section>
+        {(!extraJ || (contagem.quesito || 0) > 0) && <section id="sec-quesitos" class="secao-etapa"><h2 class="titulo-secao">Quesitos</h2><Quesitos rec={rec} /></section>}
       </></ProtegeTela>}
-      {aba === 'campo' && <ProtegeTela chave={`${rec.id}-campo`}><Campo rec={rec} /></ProtegeTela>}
-      {aba === 'laudo' && <ProtegeTela chave={`${rec.id}-laudo`}><Documentos rec={rec} modo="laudo" /></ProtegeTela>}
-      {aba === 'peticoes' && <ProtegeTela chave={`${rec.id}-peticoes`}><Documentos rec={rec} modo="peticoes" /></ProtegeTela>}
+      {rec.data.tipoAtuacao && aba === 'campo' && <ProtegeTela chave={`${rec.id}-campo`}><Campo rec={rec} /></ProtegeTela>}
+      {rec.data.tipoAtuacao && aba === 'laudo' && <ProtegeTela chave={`${rec.id}-laudo`}><Documentos rec={rec} modo="laudo" /></ProtegeTela>}
+      {rec.data.tipoAtuacao && aba === 'peticoes' && <ProtegeTela chave={`${rec.id}-peticoes`}><Documentos rec={rec} modo="peticoes" /></ProtegeTela>}
       {aba === 'antigo' && <Antigo rec={rec} />}
     </div>
   );
@@ -116,7 +122,7 @@ function resumoCaso(c) {
     c.honorariosFixados && `honorários ${String(c.honorariosFixados).replace(/\s*\(.*$/, '')}`,
   ].filter(Boolean);
   const faltam = [judicial && !c.numero && 'nº do processo', judicial && !c.juizo && 'juízo', !c.autorNome && 'autor', judicial && !c.reuNome && 'réu'].filter(Boolean);
-  return `${partes.join(' · ') || 'tipo, atuação, processo, partes, prazos e honorários'}${faltam.length ? ` – falta: ${faltam.join(', ')}` : ''}`;
+  return `${partes.join(' · ') || (judicial ? 'tipo, atuação, processo, partes, prazos e honorários' : 'tipo de trabalho, contratante, modalidade, datas e PPP')}${faltam.length ? ` – falta: ${faltam.join(', ')}` : ''}`;
 }
 
 // rola até a seção pedida pelo endereço antigo (ex.: #/caso/x/quesitos → Autos, seção Quesitos)
@@ -152,6 +158,7 @@ function Resumo({ rec }) {
       <section class="bloco">
         <h3>Classificação</h3>
         <Sel rec={rec} k="fase" label="Fase" opcoes={FASE} vazio={false} />
+        <Sel rec={rec} k="modalidade" label="Modalidade da avaliação (monta a tela do Campo)" opcoes={MODALIDADE_AVALIACAO} />
         <details class="opcoes-caso" open={!c.tipoAtuacao || !c.papel}>
           <summary>{[c.tipoAtuacao, c.papel, c.justica, c.materia, (c.objeto || []).join(', ')].filter(Boolean).join(' · ') || 'Tipo e atuação'} – alterar</summary>
           <Opcoes rec={rec} k="tipoAtuacao" label="Tipo" opcoes={TIPO_ATUACAO} />
@@ -265,4 +272,20 @@ class ProtegeTela extends Component {
     }
     return this.props.children;
   }
+}
+
+// caso novo: escolher o tipo de trabalho (grava tipo, atuação, justiça, matéria, objeto e modalidade de uma vez)
+function EscolherTrabalho({ rec }) {
+  const escolher = async (m) => { await updateFields(rec.id, m.d); avisarAlteracao(); };
+  return (
+    <section class="bloco largo escolher-trabalho">
+      <h2>Que trabalho é este?</h2>
+      <p class="dica">Escolha uma vez; o app monta as etapas, os roteiros e os documentos para esse tipo de trabalho. Dá para ajustar depois em Dados do caso.</p>
+      <div class="grade-trabalhos">
+        {MODELOS_TRABALHO.map((m) => (
+          <button type="button" class="trabalho" onClick={() => escolher(m)}><b>{m.rot}</b><small>{m.sub}</small></button>
+        ))}
+      </div>
+    </section>
+  );
 }

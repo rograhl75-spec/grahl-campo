@@ -75,7 +75,7 @@ export async function memoriaDeCalculo(caseId) {
       cols.push(['nen', 'NEN adotado (relatório; sem ele, o calculado)', (x, L) => fx(`IF(${L('nenRel')}<>"",${L('nenRel')},${L('nenCalc')})`, fin(x.nenRel) ?? fin(nenCalc(x.lavg, x.TE, x.q)) ?? '', 'n1'), 13]);
       cols.push(['sitPrev', 'Previdenciário: NEN > 85 dB(A)? (a partir de 19/11/2003)', (x, L) => {
         const v = fin(x.nenRel) ?? fin(nenCalc(x.lavg, x.TE, x.q));
-        return fx(`IF(${L('nen')}="","",IF(ROUND(${L('nen')},1)>85,"Acima de 85 dB(A)","Até 85 dB(A)"))`, v === null ? '' : arred(v, 1) > 85 ? 'Acima de 85 dB(A)' : 'Até 85 dB(A)', 'res');
+        return fx(`IF(${L('nen')}="","",IF(${L('q')}=3,"q = 3: refazer com q = 5",IF(ROUND(${L('nen')},1)>85,"Acima de 85 dB(A)","Até 85 dB(A)")))`, v === null ? '' : x.q === 3 ? 'q = 3: refazer com q = 5' : arred(v, 1) > 85 ? 'Acima de 85 dB(A)' : 'Até 85 dB(A)', 'res');
       }, 18]);
     }
     cols.push(['lavgDose', 'L pela dose = 85 + k·log10(D/(100·T/480)) (conferência)', (x, L) => fx(`IF(OR(${L('dose')}="",${L('T')}=""),"",85+${L('k')}*LOG10(${L('dose')}/(100*${L('T')}/480)))`, fin(lavgDaDose(x.dose, x.T, x.q)) ?? '', 'n1'), 15]);
@@ -88,7 +88,7 @@ export async function memoriaDeCalculo(caseId) {
     }
     void doseJornada;
     abas.push(aba('Ruído – medições', 'Memória de cálculo – ruído (medições do caso)', [
-      prev !== false ? 'NEN = L + k · log10(TE / 480), com k = 16,61 para q = 5 (NR-15, Anexo 1) e 10 para q = 3 (NHO-01). Critério do signatário: q = 5.' : 'NR-15, Anexo 1: limite de 85 dB(A) para 8 h, q = 5; caracteriza com dose diária acima de 100%.',
+      prev !== false ? 'NEN = Lavg + 16,61 · log10(TE / 480) (q = 5, NR-15, Anexo 1). Critério do signatário: q = 5 em todo o período; medição com q = 3 é refeita (a coluna k só mostra o fator do dosímetro).' : 'NR-15, Anexo 1: limite de 85 dB(A) para 8 h, q = 5; caracteriza com dose diária acima de 100%.',
       'Valores com uma casa decimal na comparação com o limite (arredondamento conforme a NHO-01). Altere um valor medido e o Excel recalcula a linha.',
     ], cols, it));
   }
@@ -112,12 +112,12 @@ export async function memoriaDeCalculo(caseId) {
         ['v', 'Vínculo', (x) => x.v, 24],
         ['sub', 'Subperíodo', (x) => x.sub, 25],
         ['p', 'Paradigma', (x) => (x.p ? `${x.cod} – ${[x.p.data.marca, x.p.data.modelo].filter(Boolean).join(' ')}` : `${x.cod} (não encontrado)`), 24],
-        ['lavg', 'Lavg do paradigma (dB(A))', (x) => n(x.lavg), 11],
+        ['lavg', 'Lavg do paradigma (dB(A))', (x) => n(x.lavg, 'n1'), 11],
         ['T', 'T – condução (h/dia)', (x) => n(x.T, 'n1'), 10],
-        ['nen', 'NEN(T) (dB(A))', (x, L) => fx(`IF(OR(${L('lavg')}="",${L('T')}=""),"",${L('lavg')}+16.61*LOG10(${L('T')}/8))`, fin(x.lavg + 16.61 * Math.log10(x.T / 8)) ?? ''), 11],
+        ['nen', 'NEN(T) (dB(A))', (x, L) => fx(`IF(OR(${L('lavg')}="",${L('T')}=""),"",${L('lavg')}+16.61*LOG10(${L('T')}/8))`, fin(x.lavg + 16.61 * Math.log10(x.T / 8)) ?? '', 'n1'), 11],
         ['crit', 'Critério da época', (x) => x.crit, 9],
         ['lim', 'Limite (dB(A))', (x) => ({ v: x.lim, e: 'n0' }), 9],
-        ['val', 'Valor comparado', (x, L) => fx(`IF(${L('crit')}="NEN",${L('nen')},${L('lavg')})`, fin(x.crit === 'NEN' ? x.lavg + 16.61 * Math.log10(x.T / 8) : x.lavg) ?? ''), 11],
+        ['val', 'Valor comparado', (x, L) => fx(`IF(${L('crit')}="NEN",${L('nen')},${L('lavg')})`, fin(x.crit === 'NEN' ? x.lavg + 16.61 * Math.log10(x.T / 8) : x.lavg) ?? '', 'n1'), 11],
         ['res', 'Supera o limite?', (x, L) => {
           const val = x.crit === 'NEN' ? x.lavg + 16.61 * Math.log10(x.T / 8) : x.lavg;
           return fx(`IF(${L('val')}="","",IF(ROUND(${L('val')},1)>${L('lim')},"SIM","NÃO"))`, isFinite(val) ? (arred(val, 1) > x.lim ? 'SIM' : 'NÃO') : '', 'res');

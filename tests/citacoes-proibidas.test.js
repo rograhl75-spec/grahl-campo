@@ -18,7 +18,7 @@ describe('citações proibidas no texto fixo do app', () => {
           re.lastIndex = 0; let m;
           while ((m = re.exec(l))) {
             const ctx = l.slice(Math.max(0, m.index - 100), m.index + 60);
-            if (/n[ãa]o cite|nunca cite|n[ãa]o citar|nunca escreva|n[ãa]o "|revogad|n[ãa]o estime nem use|honorariosTabela/i.test(ctx)) continue;
+            if (/n[ãa]o cite|nunca cite|n[ãa]o citar|nunca escreva|n[ãa]o "|revogad|n[ãa]o estime nem use|honorariosTabela|nem use essa express|n[ãa]o crie se[çc][ãa]o/i.test(ctx)) continue;
             achados.push(`${path.basename(p)}:${i + 1}: ${m[0]}`);
           }
         }

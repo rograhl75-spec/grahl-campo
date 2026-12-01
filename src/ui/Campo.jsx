@@ -162,7 +162,7 @@ export function Campo({ rec }) {
           {ehAcidente(rec.data) && (
             <section class="bloco largo">
               <h3>Acidente – reconstituição no local</h3>
-              <p class="dica">Preencha no local, com o acidentado, a empresa e as testemunhas. A extração dos autos pode ter trazido parte destes dados.</p>
+              <p class="dica">Preencha no local, com o acidentado, a empresa e as testemunhas. A extração {rec.data.tipoAtuacao === 'Extrajudicial' ? 'dos documentos' : 'dos autos'} pode ter trazido parte destes dados.</p>
               <CamposCompactos rec={rec} campos={CAMPOS_ACIDENTE} sempre={['acidenteData', 'acidenteLocal', 'acidenteAtividade', 'acidenteMaquina', 'acidenteRelato', 'acidenteRelatoEmpresa']} />
             </section>
           )}
@@ -190,7 +190,7 @@ export function Campo({ rec }) {
       )}
 
       <section class="bloco largo">
-        <TF rec={rec} k="vistoriaNotas" label={semVistoria ? 'Anotações gerais da entrevista' : 'Anotações gerais da diligência'} area rows={3} />
+        <TF rec={rec} k="vistoriaNotas" label={semVistoria ? 'Anotações gerais da entrevista' : `Anotações gerais da ${termoDiligencia(rec.data).toLowerCase()}`} area rows={3} />
       </section>
 
       <RevisaoDaColeta rec={rec} />
@@ -491,7 +491,7 @@ function Diligencia({ rec, iniciar, pegarGps, gpsMsg, soEntrevista = false }) {
             </button>
           );
         })}
-        <button type="button" class="aba-vistoria nova" onClick={novaVistoria}>＋ {soEntrevista ? 'Nova entrevista' : `Nova ${termoV}`}<small>{soEntrevista ? 'retorno com o segurado' : '2ª diligência, continuação'}</small></button>
+        <button type="button" class="aba-vistoria nova" onClick={novaVistoria}>＋ {soEntrevista ? 'Nova entrevista' : `Nova ${termoV}`}<small>{soEntrevista ? 'retorno com o segurado' : `2ª ${termoV.toLowerCase()}, continuação`}</small></button>
       </div>
       <div class="vistoria-corpo" key={`vistoria-${n}`}>
       {n > 1 && (
@@ -663,7 +663,8 @@ function AudioVistoria({ rec, n }) {
     try { await iniciarGravacao(rec.id, n); setSeg(0); } catch (err) { setMsg(`Não foi possível gravar: ${err.message || err}`); }
   };
   const pararGravacao = async () => {
-    const r = await pararGravador();
+    let r;
+    try { r = await pararGravador(); } catch (e) { setMsg(e.message); return; }
     avisarAlteracao();
     setMsg(r ? `✓ Áudio salvo (${mmss(r.seg)}, ${String(r.mb.toFixed(1)).replace('.', ',')} MB).` : 'A gravação ficou vazia.');
   };
@@ -836,7 +837,7 @@ function LerMedicoesDosRelatorios({ rec, lista }) {
           <span class="linha-botoes"><button type="button" class="mini sec" onClick={async () => { await updateFields(rec.id, { alertasRelatorios: '' }); avisarAlteracao(); }}>Corrigido – limpar os alertas</button></span>
         </div>
       )}
-      <BotaoClaudeDireto simples="medio" rotulo={`Ler as medições destes ${lista.length} relatório(s) com o Claude`} sec={nMed > 0}
+      <BotaoClaudeDireto rotulo={`Ler as medições destes ${lista.length} relatório(s) com o Claude`} sec={nMed > 0}
         instrucao={() => promptRelatoriosMedicao(rec)}
         anexos={async () => Promise.all(lista.map(async (r) => ({ blob: await obterAnexo(r.id), nome: r.data.titulo || r.data.nome, mime: r.data.mime || 'application/pdf' })))}
         onResposta={async (t) => {
@@ -861,8 +862,11 @@ function LerMedicoesDosRelatorios({ rec, lista }) {
 function EncerrarVistoria({ rec, k }) {
   const [msg, setMsg] = useState('');
   const encerrar = async () => {
-    if (!String(rec.data[k('Fim')] || '').trim()) await salvar(rec.id, k('Fim'), agoraHM());
+    // a revisão automática só no 1º encerramento (o término ainda vazio); depois, pelo botão "Revisar a coleta"
+    const primeira = !String(rec.data[k('Fim')] || '').trim();
+    if (primeira) await salvar(rec.id, k('Fim'), agoraHM());
     avisarAlteracao();
+    if (!primeira) { setMsg('Término já anotado. Para uma nova revisão, use "Revisar a coleta com o Claude", no fim desta tela (só é enviada se algo mudou).'); return; }
     const r = await pedirRevisao(rec.id, 'encerramento da vistoria');
     setMsg(r === 'iniciada' ? 'Término anotado. O Claude está revisando a coleta; o resultado aparece em "Revisar a coleta com o Claude", no fim desta tela. Aguarde antes de sair do local.'
       : r === 'pendente' ? 'Término anotado. Sem conexão: a revisão do Claude roda quando a internet voltar (com o caso aberto no Campo). Confira a faixa "Falta coletar", no topo.'
@@ -918,13 +922,15 @@ function RevisaoDaColeta({ rec }) {
         {rod?.em && Date.now() - new Date(rod.em) < 15 * 60000
           ? <span class="dica">⏳ Revisando ({rod.motivo})…</span>
           : <button type="button" onClick={() => pedirRevisao(rec.id, 'pedido do perito')} disabled={!temClaude()}>🔎 Revisar a coleta agora</button>}
+        {r?.semMudanca && new Date(r.semMudanca) > new Date(r.em) && !(rod?.em && Date.now() - new Date(rod.em) < 15 * 60000) && <span class="aviso-txt">Nada mudou desde a revisão de {new Date(r.em).toLocaleString('pt-BR')}: não foi enviada de novo (cada revisão é cobrada). <button type="button" class="mini sec" onClick={() => pedirRevisao(rec.id, 'pedido do perito', { forcar: true })}>Revisar mesmo assim</button></span>}
+        {rec.data.revisaoErro?.erro && (!r?.em || new Date(rec.data.revisaoErro.em) > new Date(r.em)) && <span class="erro-msg">A última revisão não foi feita: {rec.data.revisaoErro.erro}</span>}
         {!temClaude() && <span class="aviso-txt">Configure a chave em <a href="#/config/claude">Configurações → Claude (API)</a>.</span>}
       </div>
       <ModoManual><div class="linha-botoes"><button type="button" class="sec" onClick={copiar}>Copiar instrução</button></div></ModoManual>
       {copiado && <p class="ok-msg">{copiado}</p>}
       {r?.texto && (
         <details open>
-          <summary><b>Última revisão</b> <small class="dica">{new Date(r.em).toLocaleString('pt-BR')}{r.motivo ? ` · ${r.motivo}` : ''}</small></summary>
+          <summary><b>Última revisão</b> <small class="dica">{new Date(r.em).toLocaleString('pt-BR')}{r.motivo ? ` · ${r.motivo}` : ''}</small>{r.cortada && <small class="aviso-txt"> · a resposta foi cortada no limite de tamanho: pode faltar o fim da lista</small>}</summary>
           <div class="revisao-itens">
             {itens.map((x) => (x.tipo === 'item'
               ? <label class={`falta-item ${r.feitos?.[x.i] ? 'feito' : ''}`} key={x.i}><input type="checkbox" checked={!!r.feitos?.[x.i]} onChange={(e) => marcarItemRevisao(rec.id, x.i, e.currentTarget.checked)} /><span>{x.t}</span></label>
@@ -1011,7 +1017,9 @@ function EntrevistaOnline({ rec, iniciar }) {
     } catch (e) { setMsg(`Não foi possível gravar a chamada: ${e.message || e}`); }
   };
   const parar = async () => {
-    const r = await pararGravador(); avisarAlteracao();
+    let r;
+    try { r = await pararGravador(); } catch (e) { setMsg(e.message); return; }
+    avisarAlteracao();
     setMsg(r ? `✓ Gravação da chamada salva no caso (${mmss(r.seg)}).` : 'A gravação ficou vazia.');
   };
   const sair = async () => { await updateFields(rec.id, { entrevistaOnline: '' }); avisarAlteracao(); };
@@ -1094,7 +1102,7 @@ export function RoteiroPerguntas({ rec, janela = false }) {
           onClick={() => window.open(`${location.pathname}#/roteiro/${encodeURIComponent(rec.id)}`, 'roteiro-entrevista', 'popup,width=480,height=900')}>🗗 Abrir em janela separada</button>}</div>
       {!janela && <details class="preparar-claude" open={!perguntasCl.length}>
         <summary><small><b>✨ Preparar perguntas específicas com o Claude</b>{c.perguntasClaude?.em ? ` · preparadas em ${new Date(c.perguntasClaude.em).toLocaleDateString('pt-BR')}` : ''}</small></summary>
-        <small class="dica">O Claude lê os documentos do caso e sugere perguntas que só este caso pede (lacunas, divergências entre CTPS, CNIS, PPP e relato, agentes alegados), sem repetir o roteiro fixo. Faça antes da entrevista; custa alguns centavos (mais se os autos forem grandes – o app avisa antes).</small>
+        <small class="dica">O Claude lê os documentos do caso e sugere perguntas que só este caso pede (lacunas, divergências entre CTPS, CNIS, PPP e relato, agentes alegados), sem repetir o roteiro fixo. Faça antes da entrevista; custa alguns centavos (mais se {rec.data.tipoAtuacao === 'Extrajudicial' ? 'os documentos forem grandes' : 'os autos forem grandes'} – o app avisa antes).</small>
         <BotaoClaudeDireto rotulo={perguntasCl.length ? 'Preparar de novo (substitui as ✨)' : 'Preparar perguntas com o Claude'} sec instrucao={preparar} anexos={() => anexosDosAutos(rec.id)} maxTokens={8000} onResposta={guardar} />
       </details>}
       <small class="dica">Montado pelos vínculos, pela atividade e pela época de cada um (sem custo). Marque o que for respondido; as respostas vão nas anotações ou na transcrição.</small>
@@ -1131,6 +1139,7 @@ function AnotacoesDiligencia({ rec, meet = false }) {
   const [corrigir, setCorrigir] = useState(false);
   const [criarNovos, setCriarNovos] = useState(false);
   const [etapas, setEtapas] = useState([]); // passos do "Concluir entrevista"
+  const [trabalhando, setTrabalhando] = useState(''); // impede o toque duplo (envio e transcrição cobrados duas vezes)
   const [aberto, setAberto] = useState(meet);
   const [textos, setTextos] = useState([]); // {nome, texto, aviso}
   const [colado, setColado] = useState('');
@@ -1182,6 +1191,11 @@ function AnotacoesDiligencia({ rec, meet = false }) {
   const ler = () => { setErro(''); try { setPrevia(lerJsonIA(json)); } catch (err) { setPrevia(null); setErro(err.message); } };
   // "Concluir entrevista": para a gravação, anota o término, transcreve o que falta, envia tudo ao Claude e mostra a prévia
   const concluir = async () => {
+    if (trabalhando) return;
+    setTrabalhando('concluir');
+    try { await concluirAgora(); } finally { setTrabalhando(''); }
+  };
+  const concluirAgora = async () => {
     setErro(''); setMsg('');
     const passos = [];
     const marca = (t, st = '⏳') => { const i = passos.findIndex((p) => p.t === t); if (i >= 0) passos[i].st = st; else passos.push({ t, st }); setEtapas([...passos]); };
@@ -1206,7 +1220,7 @@ function AnotacoesDiligencia({ rec, meet = false }) {
       const lista = await todos();
       if (!lista.length) { marca('3. Enviar ao Claude', '⚠ nada para enviar: grave, importe um áudio, anexe as anotações do Gemini ou cole o texto'); return; }
       marca('3. Enviar ao Claude (1 a 3 min)');
-      const r = await perguntarClaude({ instrucao: await promptAnotacoes(rec, lista, { entrevista: true }), maxTokens: 32000 });
+      const r = await perguntarClaude({ instrucao: await promptAnotacoes(rec, lista, { entrevista: true }), maxTokens: 32000, confirmarCusto: (m) => confirmar(m, { ok: "Enviar", cancelar: "Cancelar" }) });
       const t = typeof r === 'string' ? r : String(r?.texto || '');
       setJson(t); setPrevia(lerJsonIA(t));
       marca('3. Enviar ao Claude (1 a 3 min)', '✓');
@@ -1214,12 +1228,17 @@ function AnotacoesDiligencia({ rec, meet = false }) {
     } catch (err) { setErro(`Não foi possível concluir: ${err.message || err}`); }
   };
   const aplicar = async () => {
+    if (trabalhando) return;
+    setTrabalhando('aplicar');
+    try { await aplicarAgora(); } finally { setTrabalhando(''); }
+  };
+  const aplicarAgora = async () => {
     const r = await aplicarIA(rec.id, previa, { substituir: corrigir, criarPeriodos: criarNovos });
     if (previa.caso.fase && faseAvanca(rec.data.fase, previa.caso.fase)) await updateFields(rec.id, { fase: previa.caso.fase });
     avisarAlteracao();
-    // correção: não revisa sozinho (cada revisão é cobrada); a 1ª importação ou a entrevista, sim
-    const rev = corrigir ? 'manual' : await pedirRevisao(rec.id, meet ? 'importação da entrevista online' : 'importação das anotações');
-    setMsg((rev === 'manual' ? 'Correções aplicadas, sem nova revisão automática (cada revisão é cobrada). Quando terminar todos os ajustes, toque em "Revisar a coleta". ' : rev === 'iniciada' ? 'O Claude está revisando a coleta (resultado em "Revisar a coleta", abaixo). ' : rev === 'pendente' ? 'Sem conexão: a revisão do Claude roda quando a internet voltar. ' : '') + `${r.periodosAtualizados ? `${r.periodosAtualizados} vínculo(s) atualizado(s). ` : ''}${r.naoReconhecidos?.length ? `ATENÇÃO: não reconhecidos no cadastro (nada gravado): ${r.naoReconhecidos.join('; ')} – marque "Criar os vínculos citados" e aplique de novo, se forem vínculos novos. ` : ''}Aplicado: ${r.campos} campo(s) da diligência, ${r.postos} posto(s), ${r.medicoes} medição(ões), ${r.respostas} resposta(s). ${corrigir ? 'Os campos citados nas anotações foram corrigidos pelo texto novo.' : 'Os vínculos foram só completados (nada que você já tinha escrito foi trocado).'} Confira os postos e as medições abaixo.`);
+    // não revisa sozinho (cada revisão é cobrada): o perito pede a revisão quando terminar os ajustes
+    const rev = 'manual';
+    setMsg((rev === 'manual' ? 'Aplicado ao caso, sem revisão automática (cada revisão é cobrada). Quando terminar todos os ajustes, toque em "Revisar a coleta". ' : rev === 'iniciada' ? 'O Claude está revisando a coleta (resultado em "Revisar a coleta", abaixo). ' : rev === 'pendente' ? 'Sem conexão: a revisão do Claude roda quando a internet voltar. ' : '') + `${r.periodosAtualizados ? `${r.periodosAtualizados} vínculo(s) atualizado(s). ` : ''}${r.naoReconhecidos?.length ? `ATENÇÃO: não reconhecidos no cadastro (nada gravado): ${r.naoReconhecidos.join('; ')} – marque "Criar os vínculos citados" e aplique de novo, se forem vínculos novos. ` : ''}Aplicado: ${r.campos} campo(s) da diligência, ${r.postos} posto(s), ${r.medicoes} medição(ões), ${r.respostas} resposta(s). ${corrigir ? 'Os campos citados nas anotações foram corrigidos pelo texto novo.' : 'Os vínculos foram só completados (nada que você já tinha escrito foi trocado).'} Confira os postos e as medições abaixo.`);
     setPrevia(null); setJson(''); setCorrigir(false);
   };
 
@@ -1227,7 +1246,7 @@ function AnotacoesDiligencia({ rec, meet = false }) {
     return (
       <section class="bloco largo destaque">
         <div class="linha-botoes entre">
-          <div><b>Diligência já feita? Importe as anotações com o Claude</b><br /><small>Google Keep, Word, PDF, texto, relatórios dos medidores e fotos de anotações: o Claude organiza diligência, postos, medições e entrevista.</small></div>
+          <div><b>{termoDiligencia(rec.data)} já feita? Importe as anotações com o Claude</b><br /><small>Google Keep, Word, PDF, texto, relatórios dos medidores e fotos de anotações: o Claude organiza {termoDiligencia(rec.data).toLowerCase()}, postos, medições e entrevista.</small></div>
           <button type="button" onClick={() => setAberto(true)}>Abrir</button>
         </div>
         {!meet && <PerguntaGravacoes audios={transcricoes} />}
@@ -1239,7 +1258,7 @@ function AnotacoesDiligencia({ rec, meet = false }) {
       {!meet && <h3>Importar anotações da diligência</h3>}
       {meet && (
         <div class="concluir-entrevista">
-          <button type="button" class="primario" onClick={concluir}>✔ Concluir entrevista</button>
+          <button type="button" class="primario" disabled={!!trabalhando} onClick={concluir}>{trabalhando === 'concluir' ? 'Concluindo…' : '✔ Concluir entrevista'}</button>
           <small class="dica"> Para a gravação, transcreve, envia tudo ao Claude e mostra a prévia para aplicar.</small>
           {etapas.length > 0 && <ul class="etapas-concluir">{etapas.map((p) => <li key={p.t}><span>{p.st}</span> {p.t}</li>)}</ul>}
         </div>
@@ -1275,7 +1294,7 @@ function AnotacoesDiligencia({ rec, meet = false }) {
           <ul>{previa.postos.map((p) => <li><b>{p.nome || 'posto sem nome'}</b>: {p.medicoes.map((m) => m.agente).join(', ') || 'sem medições'}</li>)}</ul>
           <p class="dica">{corrigir ? 'Os campos que vierem preenchidos nesta prévia substituem o que já está no caso (correção). Os demais ficam como estão.' : `Nada do que já está preenchido será trocado; o app só completa campos vazios${entrevista ? '' : ' e acrescenta postos e medições novos'}.`} Vínculo da mesma empresa com o início até 60 dias diferente é reconhecido como o mesmo.</p>
           <label class="check"><input type="checkbox" checked={criarNovos} onChange={(e) => setCriarNovos(e.currentTarget.checked)} /> Criar os vínculos citados que ainda não estão no caso</label>
-          <div class="linha-botoes"><button type="button" class="primario" onClick={aplicar}>{entrevista ? 'Aplicar e revisar' : 'Aplicar ao caso'}</button></div>
+          <div class="linha-botoes"><button type="button" class="primario" disabled={!!trabalhando} onClick={aplicar}>Aplicar ao caso</button></div>
         </div>
       )}
       {erro && <p class="erro-msg">{erro}</p>}
@@ -1310,7 +1329,7 @@ function EntrevistaVinculos({ rec }) {
     <section class="bloco largo destaque">
       <div class="linha-botoes entre"><h3>Entrevista do {termoEntrevistado(rec.data)} – vínculos <span class="contador">{ps.length}</span></h3>
       </div>
-      <p class="dica">Toque no vínculo para registrar ou corrigir a entrevista. Vínculo de motorista: veículo da época (e a troca de veículo, se houve), carga, trajetos, jornada, pernoite, horas de condução e os fatores de penosidade. Outros vínculos (indústria, serraria…): atividades, agentes e jornada. As respostas vão direto para o laudo ou o parecer. Os vínculos (empresa e datas) vêm da CTPS/CNIS, na etapa 1. Autos.</p>
+      <p class="dica">Toque no vínculo para registrar ou corrigir a entrevista. Vínculo de motorista: veículo da época (e a troca de veículo, se houve), carga, trajetos, jornada, pernoite, horas de condução e os fatores de penosidade. Outros vínculos (indústria, serraria…): atividades, agentes e jornada. As respostas vão direto para o laudo ou o parecer. Os vínculos (empresa e datas) vêm da CTPS/CNIS, na etapa {nomeEtapa('autos', rec.data)}.</p>
       {ps.some((r) => ehVinculoMotorista(r)) && <div class="regra-caso">
         <TF rec={rec} k="foraDirecaoH" label="Regra do caso: horas por dia fora da direção (carga, descarga, paradas) – ex.: 5" inputMode="decimal" />
         <small class="dica">Com a regra, o tempo de condução de cada vínculo sem horas digitadas = jornada da entrevista − estas horas (sai no parecer com a explicação).</small>

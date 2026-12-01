@@ -11,7 +11,7 @@
 //  - DEMAIS DERIVADOS DE PETRÓLEO (combustíveis, nafta, querosene, solventes alifáticos e aromáticos de
 //    petróleo, aguarrás mineral, betume): cód. 1.0.17, cujas atividades listadas são as de unidades de
 //    extração, plantas petrolíferas e petroquímicas e as misturas asfálticas; fora delas, o enquadramento vale
-//    pelas atividades exemplificativas dos agentes químicos (nota explicativa do Anexo IV) – a conferir caso a
+//    pelas atividades exemplificativas (nota explicativa do Anexo IV) (nota explicativa do Anexo IV) – a conferir caso a
 //    caso. Componente com limite no Anexo 11 (tolueno, xileno, n-hexano…) é agente próprio, quantitativo; o
 //    benzeno é agente próprio (cód. 1.0.3, NR-15, Anexo 13-A).
 //  - BASE SINTÉTICA OU VEGETAL (polialfaolefinas, ésteres, poliglicóis, silicones, óleos vegetais): não é óleo
@@ -69,7 +69,7 @@ export function textoDoGrupo(grupo, ip346 = '') {
     else if (ip346 === IP346[1]) t.push('O óleo mineral não tratado ou pouco tratado consta do Grupo 1 da LINACH, mas não tem registro único no CAS; não se aplica a avaliação qualitativa do art. 298 da IN 128/2022, e o enquadramento segue o Anexo 13 da NR-15.');
     return t.join(' ');
   }
-  if (grupo === 'derivadoPetroleo') return 'O produto é derivado de petróleo (combustível ou solvente). O cód. 1.0.17 do Anexo IV lista as atividades em unidades de extração, plantas petrolíferas e petroquímicas e as misturas asfálticas; fora delas, o enquadramento se dá pelas atividades exemplificativas dos agentes químicos (nota explicativa do Anexo IV), com avaliação qualitativa (NR-15, Anexo 13 – hidrocarbonetos e outros compostos de carbono). Os componentes com limite de tolerância no Anexo 11 da NR-15 e o benzeno são avaliados como agentes próprios.';
+  if (grupo === 'derivadoPetroleo') return 'O produto é derivado de petróleo (combustível ou solvente). O cód. 1.0.17 do Anexo IV lista as atividades em unidades de extração, plantas petrolíferas e petroquímicas e as misturas asfálticas; fora delas, o enquadramento se dá pelas atividades exemplificativas (nota explicativa do Anexo IV) (nota explicativa do Anexo IV), com avaliação qualitativa (NR-15, Anexo 13 – hidrocarbonetos e outros compostos de carbono). Os componentes com limite de tolerância no Anexo 11 da NR-15 e o benzeno são avaliados como agentes próprios.';
   if (grupo === 'sintetico') return 'O produto é de base sintética ou vegetal, e não óleo mineral; sem componente do Anexo IV, não é enquadrável a partir de 06/03/1997.';
   return '';
 }

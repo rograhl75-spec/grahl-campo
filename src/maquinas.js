@@ -69,7 +69,7 @@ export const FAMILIAS_MAQUINAS = [
 
 // Limites e níveis de ação (NR-15 e NR-9, Anexo I – vibrações; Anexo 1 da NR-15 – ruído)
 export const LIMITES = {
-  ruido: { acao: 80, limite: 85, unidade: 'dB(A)', base: 'NR-15, Anexo 1 (85 dB(A)/8 h, q = 5) e NR-9 (nível de ação: dose de 50%); previdenciário: NEN > 85 dB(A) desde 19/11/2003 (Dec. 4.882/2003; NHO-01)' },
+  ruido: { acao: 80, limite: 85, unidade: 'dB(A)', base: 'NR-15, Anexo 1 (85 dB(A)/8 h, q = 5) e NR-9 (nível de ação: dose de 50%); previdenciário: NEN > 85 dB(A) desde 19/11/2003 (Dec. 4.882/2003; NEN com q = 5; NHO-01 só para o procedimento de medição)' },
   vciAren: { acao: 0.5, limite: 1.1, unidade: 'm/s²', base: 'NR-9, Anexo I (nível de ação) e NR-15, Anexo 8 (limite), desde 14/08/2014 (Portaria MTE 1.297/2014); NHO-09' },
   vciVdvr: { acao: 9.1, limite: 21.0, unidade: 'm/s^1,75', base: 'NR-9, Anexo I e NR-15, Anexo 8; NHO-09' },
   vmb: { acao: 2.5, limite: 5.0, unidade: 'm/s²', base: 'NR-9, Anexo I e NR-15, Anexo 8; NHO-10' },

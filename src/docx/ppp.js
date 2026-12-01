@@ -50,7 +50,9 @@ function juntarIguais(linhas) {
 // PPP em papel do empregado, do avulso e do cooperado: períodos até 31/12/2022; a partir de 01/01/2023, o PPP é o
 // eletrônico (S-2240 do eSocial). Emitente que entrou no eSocial SST depois disso: o papel vai até a véspera da entrada
 export function corteEsocial(c, r) {
-  if (!/Empregado|Avulso|cooperad/i.test(categoriaDoVinculo(r))) return '';
+  // sem categoria informada: vínculo de CTPS (empregado), o caso mais comum
+  const cat = categoriaDoVinculo(r);
+  if (cat && !/Empregado|Avulso|cooperad/i.test(cat)) return '';
   const ini = isoData(c.esocialSst);
   return ini && ini > '2023-01-01' ? dia(ini, -1) : '2022-12-31';
 }

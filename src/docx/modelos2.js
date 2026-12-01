@@ -500,7 +500,7 @@ export async function termoPresenca(caseId) {
   // a vistoria mais recente (2ª diligência, continuação): data, horários, local e presentes dela
   const va = vistoriaAtual(c) || {};
   const d = new Doc();
-  d.add(p([run(`TERMO DE PRESENÇA – ${va.n > 1 ? `${va.n}ª ` : ''}DILIGÊNCIA PERICIAL`, { b: true, size: 14, color: '1B365D' })], { align: 'center', after: 60 }));
+  d.add(p([run(`TERMO DE PRESENÇA – ${va.n > 1 ? `${va.n}ª ` : ''}${c.tipoAtuacao === 'Extrajudicial' ? 'VISTORIA TÉCNICA' : 'DILIGÊNCIA PERICIAL'}`, { b: true, size: 14, color: '1B365D' })], { align: 'center', after: 60 }));
   if (c.numero) d.add(p([run(`Processo nº ${c.numero}${c.juizo ? ` – ${c.juizo}` : ''}`)], { align: 'center', after: 0 }));
   if (c.autorNome || c.reuNome) d.add(p([run([c.autorNome, c.reuNome].filter(Boolean).join(c.tipoAtuacao === 'Extrajudicial' ? ' – ' : ' × '))], { align: 'center', after: 240 }));
   d.identificacao([['Data', dataBR(va.data || c.dataDiligencia) || '____/____/________'], ['Horário de início', va.inicio || c.horaDiligencia || '____:____'],

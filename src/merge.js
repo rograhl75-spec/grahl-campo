@@ -2,6 +2,25 @@
 // Em qualquer conflito vence a alteração mais recente DAQUELE campo, então
 // editar o "local" no tablet e a "síntese" no PC nunca apaga um ao outro.
 
+// listas cujos itens têm id próprio: em conflito, une os itens dos dois aparelhos (prazo criado no PC e outro
+// marcado como feito no tablet não se apagam); o mesmo item fica com a versão de "alt" mais recente; exclusão
+// é marcada no item (excluido: true), para não voltar na mescla
+const POR_ITEM = new Set(['prazos']);
+export function mesclarItens(xa, xb, bMaisNovo) {
+  const mapa = new Map();
+  const ordem = [];
+  for (const [lista, novo] of [[xa, !bMaisNovo], [xb, bMaisNovo]]) {
+    for (const it of lista) {
+      if (!it || !it.id) continue;
+      const ja = mapa.get(it.id);
+      if (!ja) { mapa.set(it.id, { it, novo }); ordem.push(it.id); continue; }
+      const ta = Number(ja.it.alt) || 0, tb = Number(it.alt) || 0;
+      if (tb > ta || (tb === ta && novo)) mapa.set(it.id, { it, novo });
+    }
+  }
+  return ordem.map((id) => mapa.get(id).it);
+}
+
 export function mergeRecords(a, b) {
   if (!a) return normalize(b);
   if (!b) return normalize(a);
@@ -16,7 +35,9 @@ export function mergeRecords(a, b) {
     const src = tb > ta ? b : ta > tb ? a
       : (JSON.stringify((b.data || {})[k] ?? null) > JSON.stringify((a.data || {})[k] ?? null) ? b : a);
     const t = Math.max(ta, tb);
-    if (k in (src.data || {})) data[k] = src.data[k];
+    const va = (a.data || {})[k], vb = (b.data || {})[k];
+    if (POR_ITEM.has(k) && Array.isArray(va) && Array.isArray(vb)) data[k] = mesclarItens(va, vb, src === b);
+    else if (k in (src.data || {})) data[k] = src.data[k];
     else if (k in (a.data || {})) data[k] = a.data[k];
     else if (k in (b.data || {})) data[k] = b.data[k];
     if (t) ts[k] = t;

@@ -213,7 +213,7 @@ export const NOTAS_SUGERIDAS = [
     texto: 'Fronteira superior da zona de cautela para 8 h: aren de 0,86 m/s² ou VDV de 17 m/s^1,75 (inferior: 0,43 m/s² e 8,5 m/s^1,75). Abaixo da zona, efeitos à saúde não documentados de forma clara; dentro, cautela quanto a riscos potenciais; acima, riscos à saúde prováveis. Com fator de crista acima de 9, o aren pode subestimar os efeitos e o VDV complementa a avaliação (item 6.3).' },
   { titulo: 'Resultado limítrofe e incerteza de medição', tema: 'medição', fonte: 'Certificados de calibração dos instrumentos; NR-15', usarNoClaude: 'Sim',
     texto: 'Quando a margem em relação ao limite é pequena, informar a incerteza expandida do instrumento (certificado de calibração) e as condições da medição em relação ao turno do segurado. A norma compara o valor medido com o limite, sem desconto da incerteza; o resultado é apresentado como limítrofe, sem chamá-lo de conclusão segura.' },
-  { titulo: 'Ruído: NEN na jornada do segurado', tema: 'ruído', fonte: 'NHO-01 (FUNDACENTRO, 2001); Decreto 4.882/2003', usarNoClaude: 'Sim',
+  { titulo: 'Ruído: NEN na jornada do segurado', tema: 'ruído', fonte: 'NR-15, Anexo 1 (q = 5); Decreto 4.882/2003', usarNoClaude: 'Sim',
     texto: 'O NEN é normalizado para a jornada do segurado (relato ou documentos da empregadora), não para a do paradigma. Jornadas divergentes entre as fontes vão para um quadro de sensibilidade.' },
   { titulo: 'Período sem medição representativa', tema: 'enquadramento', fonte: 'Critério do signatário', usarNoClaude: 'Sim',
     texto: 'Período cuja fonte geradora não é representada pela medição (ex.: forno elétrico × forno a lenha do paradigma) é "não avaliado (sem medição representativa)", nunca "não caracteriza".' },

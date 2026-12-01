@@ -44,7 +44,10 @@ export function rotuloEtapa(k, c = {}) {
 export const nomeEtapa = (k, c = {}) => `${NUM_ETAPA[k]}. ${rotuloEtapa(k, c)}`;
 // textos fixos que citam "1. Autos", "3. Laudo" ou "4. Petições": troca pelo nome da etapa deste caso
 export function ajustarEtapas(texto, c = {}) {
-  return String(texto ?? '').replace(/\b1\. Autos\b/g, nomeEtapa('autos', c)).replace(/\b3\. Laudo\b/g, nomeEtapa('laudo', c)).replace(/\b4\. Petições\b/g, nomeEtapa('peticoes', c));
+  const t = String(texto ?? '');
+  // extrajudicial: "diligência" → "vistoria" (títulos e descrições fixos dos documentos e das pendências)
+  const base = c.tipoAtuacao === 'Extrajudicial' ? t.replace(/dilig[êe]ncia pericial/gi, 'vistoria técnica').replace(/DILIGÊNCIA/g, 'VISTORIA').replace(/Diligência/g, 'Vistoria').replace(/diligência/g, 'vistoria') : t;
+  return base.replace(/\b1\. Autos\b/g, nomeEtapa('autos', c)).replace(/\b3\. Laudo\b/g, nomeEtapa('laudo', c)).replace(/\b4\. Petições\b/g, nomeEtapa('peticoes', c));
 }
 // diligência (judicial) ou vistoria (extrajudicial)
 export const termoDiligencia = (c = {}) => (c.tipoAtuacao === 'Extrajudicial' ? 'Vistoria' : 'Diligência');

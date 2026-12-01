@@ -74,7 +74,8 @@ export function calculados(m, ctx = {}) {
     // NEN do relatório do aparelho: usado como está, sem recalcular
     const nRel = num(d.nen);
     const n = isFinite(nRel) ? nRel : nen(d.lavg, d.jornada, q);
-    if (ctx.prev !== false && isFinite(n)) out.push([`NEN (q=${q}) – previdenciário`, `${fmt(n)} dB(A)`, isFinite(nRel) ? 'do relatório do dosímetro' : `NEN = ${q === 3 ? 'Leq + 10' : 'Lavg + 16,61'} × log(TE/480)${q === 3 ? ' – NHO-01; só para períodos a partir de 19/11/2003' : ''}`]);
+    if (ctx.prev !== false && q === 3) out.push(['NEN – previdenciário', 'dosímetro com q = 3: refazer a leitura com q = 5 (critério do signatário em todo o período)', '']);
+    else if (ctx.prev !== false && isFinite(n)) out.push(['NEN (q=5) – previdenciário', `${fmt(n)} dB(A)`, isFinite(nRel) ? 'do relatório do dosímetro' : 'NEN = Lavg + 16,61 × log(TE/480)']);
     const dose = num(d.dose);
     const doseJ = doseJornada(d.dose, d.tempoAmostragem, d.jornada);
     const proj = isFinite(doseJ) && doseJ !== dose;

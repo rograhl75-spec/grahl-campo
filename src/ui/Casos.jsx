@@ -9,7 +9,7 @@ import { sincronizarRecebimentos } from '../recebimentos.js';
 import { useEffect } from 'preact/hooks';
 import { prazosDoCaso, diasUteisAte } from '../prazos.js';
 import { linhaHonorarios, ehPericiaJudicial } from '../honorarios.js';
-import { buscarDjen, prazoNoTexto, soDigitos, SITE_DJEN } from '../djen.js';
+import { buscarDjen, prazoNoTexto, soDigitos, SITE_DJEN, semRepetidas, paraOPerito } from '../djen.js';
 
 function semAcento(s) {
   return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -329,8 +329,11 @@ function BuscarIntimacoes({ casos }) {
       }
       const perfil = ((await db.records.get('perfil')) || {}).data || {};
       const vistos = lerVistos();
-      const lista = [...new Map(out.map((x) => [x.id, x])).values()].map((x) => ({ ...x, caso: porNumero.get(x.digitos), novo: !vistos[x.id], prazo: prazoNoTexto(x.texto, perfil.nome) }))
-        .sort((a, b) => (b.prazo.aoPerito - a.prazo.aoPerito) || b.disponibilizacao.localeCompare(a.disponibilizacao));
+      // uma por comunicação (vem uma por destinatário) e separadas: as que são do perito e as outras
+      const lista = semRepetidas([...new Map(out.map((x) => [x.id, x])).values()]).map((x) => {
+        const caso = porNumero.get(x.digitos);
+        return { ...x, caso, novo: !vistos[x.id], prazo: prazoNoTexto(x.texto, perfil.nome), dele: paraOPerito(x, perfil.nome, { processoCadastrado: !!caso }) };
+      }).sort((a, b) => (b.dele.minha - a.dele.minha) || b.disponibilizacao.localeCompare(a.disponibilizacao));
       try { localStorage.setItem('djen.vistos', JSON.stringify({ ...vistos, ...Object.fromEntries(lista.map((x) => [x.id, 1])) })); } catch { /* sem armazenamento */ }
       setRes(lista);
     } catch (e) { setErro(e.message); } finally { setBusy(''); }
@@ -339,7 +342,7 @@ function BuscarIntimacoes({ casos }) {
     const c = await db.records.get(x.caso.id);
     const atuais = Array.isArray(c.data.prazos) ? c.data.prazos : [];
     if (atuais.some((p) => p.djenId === x.id)) return;
-    const novo = { id: `pz-${Date.now().toString(36)}`, oque: x.prazo.oque || `${x.tipo || 'Intimação'} (DJEN)`, ref: `DJEN ${x.disponibilizacao.split('-').reverse().join('/')}`, inicio: x.publicacao, dias: String(x.prazo.dias || ''), uteis: x.prazo.uteis, origem: 'djen', djenId: x.id };
+    const novo = { id: `pz-${Date.now().toString(36)}`, alt: Date.now(), oque: x.prazo.oque || `${x.tipo || 'Intimação'} (DJEN)`, ref: `DJEN ${x.disponibilizacao.split('-').reverse().join('/')}`, inicio: x.publicacao, dias: String(x.prazo.dias || ''), uteis: x.prazo.uteis, origem: 'djen', djenId: x.id };
     await updateFields(c.id, { prazos: [...atuais, novo] }); avisarAlteracao();
     setRes((l) => l.map((y) => (y.id === x.id ? { ...y, criado: true } : y)));
   };
@@ -356,18 +359,31 @@ function BuscarIntimacoes({ casos }) {
       {busy && <p class="dica">{busy}</p>}
       {erro && <p class="erro-msg">{erro}</p>}
       {res && !res.length && <p class="vazio">Nenhuma comunicação no período.</p>}
-      {res && res.map((x) => (
-        <div class={`prazo-item ${x.prazo.aoPerito ? 'urgente' : ''}`} key={x.id}>
+      {res && res.length > 0 && !res.some((x) => x.dele.minha) && <p class="vazio">Nenhuma comunicação dirigida a você no período.</p>}
+      {res && res.filter((x) => x.dele.minha).map((x) => <ItemDjen x={x} criarPrazo={criarPrazo} />)}
+      {res && res.some((x) => !x.dele.minha) && (
+        <details class="secao-etapa">
+          <summary><b>Outras comunicações</b> <span class="contador">{res.filter((x) => !x.dele.minha).length}</span> <small class="dica">não dirigidas a você (homônimos, pautas, atas, intimações de outras partes)</small></summary>
+          {res.filter((x) => !x.dele.minha).map((x) => <ItemDjen x={x} criarPrazo={criarPrazo} outra />)}
+        </details>
+      )}
+    </details>
+  );
+}
+
+
+function ItemDjen({ x, criarPrazo, outra = false }) {
+  return (
+    <div class={`prazo-item ${!outra && x.prazo.aoPerito ? 'urgente' : ''}`}>
           <div><b>{x.disponibilizacao.split('-').reverse().join('/')}</b> · {x.tribunal} · {x.tipo}{x.novo ? ' · nova' : ''} – <span class="mono">{x.processo}</span>{x.caso ? ` – ${x.caso.data.autorNome || ''}` : ' – processo não cadastrado no app'}</div>
+          <small class={outra ? 'suave' : 'ok-msg'}>{outra ? 'Não é para você' : 'Para você'}: {x.dele.motivo}</small>
           <small class="dica">{x.texto.slice(0, 400)}{x.texto.length > 400 ? '…' : ''}</small>
           <div class="linha-botoes">
-            {x.prazo.dias ? <small>Prazo achado: <b>{x.prazo.dias} dia(s) {x.prazo.uteis ? 'úteis' : 'corridos'}</b>, publicação em {x.publicacao.split('-').reverse().join('/')}{x.prazo.aoPerito ? ' · cita o perito' : ''}</small> : <small class="suave">Sem prazo em dias no texto.</small>}
+            {x.prazo.dias ? <small>Prazo achado: <b>{x.prazo.dias} dia(s) {x.prazo.uteis ? 'úteis' : 'corridos'}</b>, publicação em {x.publicacao.split('-').reverse().join('/')}</small> : <small class="suave">Sem prazo em dias no texto.</small>}
             {x.caso && (x.criado ? <small class="ok-msg">✓ prazo criado no caso</small> : <button type="button" class="mini" onClick={() => criarPrazo(x)}>Criar prazo no caso</button>)}
             {x.caso && <a class="mini botao sec" href={`#/caso/${x.caso.id}/autos`}>abrir o caso</a>}
             {x.link && <a class="mini botao sec" href={x.link} target="_blank" rel="noopener">documento</a>}
           </div>
         </div>
-      ))}
-    </details>
   );
 }

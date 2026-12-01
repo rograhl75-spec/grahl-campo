@@ -280,7 +280,7 @@ function Maquinas() {
         {!doFiltro.length && <p class="vazio">Nenhum registro {cat ? 'nesta categoria' : 'de máquina'} ainda. Use os botões acima ou importe artigos, manuais e laudos em “Importar”.</p>}
         {doFiltro.map((p) => {
           const d = p.data;
-          const cls = [['ruido', d.lavg || d.leq], ['vciAren', d.arep || d.arenLaudo], ['vciVdvr', d.vdvrLaudo], ['vmb', d.arenVmb]].map(([k, v]) => classificar(k, v)).filter(Boolean);
+          const cls = [['ruido', d.lavg], ['vciAren', d.arep || d.arenLaudo], ['vciVdvr', d.vdvrLaudo], ['vmb', d.arenVmb]].map(([k, v]) => classificar(k, v)).filter(Boolean);
           const pior = cls.some((x) => x.nivel === 'acima') ? 'acima' : cls.some((x) => x.nivel === 'acao') ? 'acao' : cls.length ? 'abaixo' : '';
           return (
             <div class={`item ${aberto === p.id ? 'aberto' : ''}`} key={p.id}>

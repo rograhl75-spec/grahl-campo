@@ -214,6 +214,7 @@ function IdentificarFotos({ rec, fotos, nomePosto }) {
   const [ocupado, setOcupado] = useState(false);
   const [soSem, setSoSem] = useState(true);
   const [substituir, setSubstituir] = useState(false);
+  const [buscarFds, setBuscarFds] = useState(false);
   if (!fotos.length) return null;
   const numeradas = fotos.map((f, i) => ({ ...f, numero: i + 1 }));
   const alvo = numeradas.filter((f) => !soSem || !String(f.data.legenda || '').trim() || !f.data.identificacao);
@@ -255,10 +256,11 @@ function IdentificarFotos({ rec, fotos, nomePosto }) {
       <p class="dica">Tarefa simples: vai ao modelo mais barato e rápido (Claude Haiku), automaticamente. O Claude escreve as legendas e lê plaquetas (marca, modelo, série, ano), rótulos de produtos (e busca a FDS), CA de EPI e displays de equipamentos. Leitura de display serve só para conferir com o relatório do equipamento.</p>
       <label class="check"><input type="checkbox" checked={soSem} onChange={(e) => setSoSem(e.currentTarget.checked)} /> Só as fotos sem legenda ou sem identificação ({alvo.length} de {fotos.length})</label>
       <label class="check"><input type="checkbox" checked={substituir} onChange={(e) => setSubstituir(e.currentTarget.checked)} /> Substituir legendas já preenchidas</label>
+      <label class="check"><input type="checkbox" checked={buscarFds} onChange={(e) => setBuscarFds(e.currentTarget.checked)} /> Buscar na internet a FDS dos produtos dos rótulos (mais lento e custa um pouco mais)</label>
       <BotaoClaudeDireto simples rotulo={`Legendar e identificar ${alvo.length} foto(s) com o Claude`}
         instrucao={() => { if (!alvo.length) throw new Error('Nenhuma foto para identificar.'); const contexto = [rec.data.vistoriaLocal || rec.data.reuNome, rec.data.funcoes && String(rec.data.funcoes).split('\n')[0].slice(0, 160)].filter(Boolean).join(' – '); return promptFotos(alvo, { nomePosto, contexto }); }}
         anexos={async () => (alvo.length > 60 ? await folhasDeContato(alvo) : await arquivosNumerados(alvo)).map((f) => ({ blob: f, nome: f.name.replace(/\.\w+$/, ''), mime: f.type || 'image/jpeg' }))}
-        web onResposta={async (t) => {
+        web={buscarFds} onResposta={async (t) => {
           setJson(t);
           const r = await aplicarFotosIA(rec.id, lerJsonFotos(t), { substituir });
           avisarAlteracao();

@@ -221,7 +221,7 @@ function ArquivoDoProcesso({ rec }) {
           <span><button type="button" class="mini" onClick={() => abrir(r)}>Abrir</button> <button type="button" class="mini perigo" onClick={() => remover(r)}>✕</button></span>
         </div>
       ))}
-      <label class="botao-arquivo">{lista.length ? '＋ Anexar outro PDF' : '＋ Anexar PDF do processo'}<input type="file" accept="application/pdf,.pdf" multiple hidden onChange={anexar} /></label>
+      <label class="botao-arquivo">{lista.length ? '＋ Anexar outro PDF' : rec.data.tipoAtuacao === 'Extrajudicial' ? '＋ Anexar PDF dos documentos' : '＋ Anexar PDF do processo'}<input type="file" accept="application/pdf,.pdf" multiple hidden onChange={anexar} /></label>
       {msg && <p class="alerta-txt">{msg}</p>}
     </section>
   );

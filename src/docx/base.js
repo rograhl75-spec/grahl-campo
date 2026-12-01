@@ -443,7 +443,7 @@ export function quadroEquipamentos(d, lista, titulo = 'Instrumentos utilizados',
   { larguras: [0.21, 0.17, 0.17, 0.29, 0.16], alinhar: 'left', tam: 9 });
 }
 
-export function quadroDiligencia(d, c, titulo = 'Registro da diligência') {
+export function quadroDiligencia(d, c, titulo = c.tipoAtuacao === 'Extrajudicial' ? 'Registro da vistoria' : 'Registro da diligência') {
   const vs = vistoriasDoCaso(c).filter((v) => v.data);
   if (vs.length > 1) {
     // várias vistorias: um bloco de linhas por vistoria (data e horário, local quando muda, presentes, condições, o que foi feito)
@@ -555,9 +555,10 @@ export function quadroConfrontoRuido(d, dados) {
       if (s.soPen) return [`${s.periodo.data.empresa || ''}\n${dataBR(s.ini)} a ${dataBR(s.fim)}`, '—', s.janela.crit, 'Não avaliado', `${s.janela.lim} dB(A)`, 'Somente penosidade (veículo sem similar medido)'];
       const ref = refDo(s.periodo);
       const q = ref ? fatorQ(ref) : 5;
-      const q3antes = ref && q === 3 && s.janela.crit === 'Lavg';
+      // critério do signatário: q = 5 em todo o período; medição com q = 3 é refeita
+      const q3antes = ref && q === 3;
       const val = !ref || q3antes ? NaN : s.janela.crit === 'Lavg' ? num(ref.data.lavg) : isFinite(num(ref.data.nen)) ? num(ref.data.nen) : nen(ref.data.lavg, isFinite(tempoConducao(s.periodo, dados).T) ? tempoConducao(s.periodo, dados).T : ref.data.jornada, q);
-      const res = q3antes ? '[[q = 3 não serve antes de 19/11/2003]]' : isFinite(val) ? (superaLimite(val, s.janela.lim) ? 'Supera' : 'Não supera') : '[[medir]]';
+      const res = q3antes ? '[[critério do signatário: q = 5 em todo o período – refaça a leitura do dosímetro com q = 5]]' : isFinite(val) ? (superaLimite(val, s.janela.lim) ? 'Supera' : 'Não supera') : '[[medir]]';
       return [`${s.periodo.data.empresa || ''}\n${dataBR(s.ini)} a ${dataBR(s.fim)}`, ref ? nomeP(ref.data.postoId) : '—', s.janela.crit,
         isFinite(val) ? `${fmt(val)} dB(A)` : ref ? '[[valor]]' : '[[vincular posto]]', `${s.janela.lim} dB(A)`, ref ? res : '[[vincular posto ao vínculo]]'];
     })], { larguras: [0.3, 0.22, 0.1, 0.13, 0.11, 0.14],
@@ -569,16 +570,17 @@ export function quadroMedicoesRuido(d, ms, eq, nomePosto, ctx = {}) {
   if (!ms.length) return d;
   const e0 = ms[0] && eq.get(ms[0].data.equipamentoId);
   const qs = [...new Set(ms.map(fatorQ))];
-  const qTxt = qs.length === 1 ? `q = ${qs[0]}${qs[0] === 3 ? ' (NHO-01)' : ' (NR-15, Anexo 1)'}` : 'q indicado em cada linha';
+  const qTxt = 'q = 5 (NR-15, Anexo 1; procedimentos de medição da NHO-01)';
   const fonte = `Elaborado pelo signatário. ${e0 ? `Dosímetro ${e0.data.modelo}, série ${e0.data.serie}; ` : ''}critério 85 dB(A), limiar 80 dB(A), ${qTxt}, circuito A, resposta lenta.`;
   const rotNivel = qs.length === 1 ? (qs[0] === 3 ? 'Leq (q = 3)' : 'Lavg (q = 5)') : 'Lavg / Leq';
   if (ctx.prev) {
-    return d.quadro('Resultados – Ruído', [['Posto / trabalhador', 'Amostragem', 'Dose', rotNivel, 'Jornada', qs.length === 1 ? `NEN (q = ${qs[0]})` : 'NEN'],
+    return d.quadro('Resultados – Ruído', [['Posto / trabalhador', 'Amostragem', 'Dose', rotNivel, 'Jornada', 'NEN (q = 5)'],
       ...ms.map((m) => {
         const x = m.data;
-        const n = isFinite(num(x.nen)) ? num(x.nen) : nen(x.lavg, x.jornada, fatorQ(m));
+        const q3 = fatorQ(m) === 3;
+        const n = q3 ? NaN : isFinite(num(x.nen)) ? num(x.nen) : nen(x.lavg, x.jornada, 5);
         return [[nomePosto(x.postoId), x.posicao].filter(Boolean).join(' – '), [x.tempoAmostragem, x.horaInicio && x.horaFim && `${x.horaInicio}–${x.horaFim}`].filter(Boolean).join(', '),
-          x.dose ? `${x.dose}%` : '', x.lavg ? `${x.lavg} dB(A)` : '', x.jornada || '', isFinite(n) ? `${fmt(n)} dB(A)` : ''];
+          x.dose ? `${x.dose}%` : '', x.lavg ? `${x.lavg} dB(A)` : '', x.jornada || '', q3 ? '[[q = 3: refazer com q = 5]]' : isFinite(n) ? `${fmt(n)} dB(A)` : ''];
       })], { larguras: [0.28, 0.18, 0.1, 0.15, 0.12, 0.17], alinhar: 'left', tam: 9, fonte });
   }
   // trabalhista: NR-15, Anexo 1 – dose e nível médio; NEN não se aplica
@@ -689,7 +691,7 @@ export function profissiografia(d, postos, dados, { numero, base } = {}) {
       ['Informações do trabalhador', x.infoTrabalhador], ['Informações da empresa / acompanhante', x.infoEmpresa],
       ['Agentes identificados', x.agentes], ['Fontes geradoras e localização', x.fontes], ['Via e periodicidade da exposição', x.viaPeriodicidade],
       ['Jornada / exposição', x.jornada], ['EPC', x.epc], ['EPI observado', x.epi]].filter(([, t]) => v(t));
-    if (linhas.length) d.quadro(`Registro da vistoria – ${nomeCurto(x.nome)}`, [['Item', 'Registro'], ...linhas], { larguras: [0.27, 0.73], fonte: 'Vistoria e informações colhidas na diligência.' });
+    if (linhas.length) d.quadro(`Registro da vistoria – ${nomeCurto(x.nome)}`, [['Item', 'Registro'], ...linhas], { larguras: [0.27, 0.73], fonte: dados?.c?.tipoAtuacao === 'Extrajudicial' ? 'Vistoria e informações colhidas no local.' : 'Vistoria e informações colhidas na diligência.' });
   });
   return d;
 }
@@ -847,6 +849,7 @@ export { Doc, calculados };
 // ======================================================================
 
 const f2 = (x) => (isFinite(x) ? x.toFixed(2).replace('.', ',') : '—');
+const f1 = (x) => (isFinite(x) ? (Math.round(x * 10) / 10).toFixed(1).replace('.', ',') : '—');
 const vinculoNome = (r, i) => `V${i + 1} – ${empresaLimpa(r.data.empresa)}`.trim();
 const per = (r) => `${dataBR(r.data.inicio)} a ${r.data.fim ? dataBR(r.data.fim) : 'atual'}`;
 
@@ -937,8 +940,8 @@ export function memoriasParadigmas(d, dados, { numero = '' } = {}) {
       const valor = sp.janela.crit === 'Lavg' ? lavg : nen;
       const supera = isFinite(valor) ? (superaLimite(valor, sp.janela.lim) ? 'SIM' : 'NÃO') : '[[?]]';
       linhasR.push([`V${i + 1} – ${dataBR(sp.ini)} a ${!r.data.fim && sp.fim === hojeLocal() ? "atual" : dataBR(sp.fim)}`, p ? [semNotas(p.data.marca), semNotas(p.data.modelo)].filter(Boolean).join(' ') : `[[${r.data.paradigmaRuido}?]]`,
-        f2(lavg), isFinite(T) ? fmtHoras(T) : '[[T]]', sp.janela.crit === 'NEN' ? f2(nen) : '—',
-        `${sp.janela.crit} > ${sp.janela.lim}`, f2(valor), supera]);
+        f1(lavg), isFinite(T) ? fmtHoras(T) : '[[T]]', sp.janela.crit === 'NEN' ? f1(nen) : '—',
+        `${sp.janela.crit} > ${sp.janela.lim}`, f1(valor), supera]);
     }
   });
   if (linhasR.length) {
@@ -1010,10 +1013,11 @@ export function fluxoAvaliacao(d, dados, tipo) {
   const c = dados.c || {};
   const vist = datasDasVistorias(c);
   const dil = vist ? `Vistoria${variasVistorias(c) ? 's' : ''} em ${vist}` : 'Inspeção no local';
+  const extra = c.tipoAtuacao === 'Extrajudicial';
   const F = {
-    trab: [{ t: 'Autos e quesitos', d: 'Despacho, inicial, defesa e documentos de SST' }, { t: 'Diligência', d: `${dil}; entrevistas com as partes` },
+    trab: [extra ? { t: 'Documentos', d: 'Documentos de SST, PPP, LTCAT/PGR e fichas de EPI' } : { t: 'Autos e quesitos', d: 'Despacho, inicial, defesa e documentos de SST' }, { t: extra ? 'Vistoria' : 'Diligência', d: `${dil}; entrevistas ${extra ? 'no local' : 'com as partes'}` },
       { t: 'Avaliações ambientais', d: 'NHO da FUNDACENTRO; equipamentos calibrados' }, { t: 'Confronto e conclusão', d: 'NR-15 e NR-16; EPI; respostas aos quesitos' }],
-    prev: [{ t: 'Autos e formulários', d: 'PPP, LTCAT, CTPS e vínculos' }, { t: dados.periodos?.some((r) => r.data.paradigmaRuido || r.data.paradigmaVibracao) ? 'Similaridade' : 'Diligência', d: dados.periodos?.some((r) => r.data.paradigmaRuido || r.data.paradigmaVibracao) ? 'Paradigmas medidos em veículos e máquinas equivalentes' : dil },
+    prev: [{ t: extra ? 'Documentos e formulários' : 'Autos e formulários', d: 'PPP, LTCAT, CTPS e vínculos' }, { t: dados.periodos?.some((r) => r.data.paradigmaRuido || r.data.paradigmaVibracao) ? 'Similaridade' : extra ? 'Vistoria' : 'Diligência', d: dados.periodos?.some((r) => r.data.paradigmaRuido || r.data.paradigmaVibracao) ? 'Paradigmas medidos em veículos e máquinas equivalentes' : dil },
       { t: 'Normalização', d: 'Jornada efetiva: NEN, aren e VDVR' }, { t: 'Enquadramento por período', d: 'Legislação vigente à época (tempus regit actum)' }],
     penosidade: [{ t: 'Entrevista do segurado', d: 'Vínculos, veículos, cargas, trajetos e jornadas' }, { t: 'Veículo e família técnica', d: 'Cabine, motor, suspensão, época' },
       { t: 'Paradigmas e normalização', d: 'Ruído e vibração medidos; jornada de condução' }, { t: 'Penosidade e enquadramento', d: 'IAC 5 do TRF4; marcos legais por período' }],
@@ -1033,8 +1037,8 @@ export function quadroFormaEnquadramento(d, dados) {
     ['Até 28/04/1995', 'Categoria profissional ou agente nocivo', ruido ? 'CTPS para categoria; formulário e laudo para ruído' : 'Comprovação do exercício da profissão para categoria; formulário para agente', 'Não exigida (art. 286, § 2º)', 'Não considerados'],
     ['29/04/1995 a 13/10/1996', 'Agente nocivo', ruido ? 'Formulário; laudo para ruído' : 'Formulário', 'Exigida', 'Não considerados'],
     ['14/10/1996 a 02/12/1998', 'Agente nocivo', 'Formulário com base em LTCAT ou PPP', 'Exigida', 'EPC informado; EPI não considerado'],
-    ['03/12/1998 a 31/12/2003', 'Agente nocivo', 'Formulário com base em LTCAT ou PPP', 'Exigida', 'EPC e EPI considerados (art. 291)'],
-    ['A partir de 01/01/2004', 'Agente nocivo', 'PPP com base em LTCAT', 'Exigida', 'EPC e EPI considerados; NHO exigidas nas avaliações realizadas a partir de 01/01/2004 (art. 289, parágrafo único)']],
+    ['03/12/1998 a 31/12/2003', 'Agente nocivo', 'Formulário com base em LTCAT ou PPP', 'Exigida', 'EPC e EPI considerados (art. 291), exceto para o ruído (art. 291, § 2º; STF, Tema 555)'],
+    ['A partir de 01/01/2004', 'Agente nocivo', 'PPP com base em LTCAT', 'Exigida', 'EPC e EPI considerados, exceto para o ruído (art. 291, § 2º; STF, Tema 555); NHO exigidas nas avaliações realizadas a partir de 01/01/2004 (art. 289, parágrafo único)']],
   { larguras: [0.2, 0.18, 0.24, 0.14, 0.24], tam: 9, fonte: 'Elaborado pelo signatário com base em Brasil (2022, arts. 274, 281, 286, 289 e 291).' });
 }
 
@@ -1196,8 +1200,10 @@ export function fichaParadigma(d, p, dados) {
   const num = (t, dec = 2) => { const k = Number(String(t ?? '').replace(',', '.')); return isFinite(k) && String(t ?? '').trim() !== '' ? fmt(k, dec) : ''; };
   const ano = /^\d{4}/.test(String(x.ano || '')) ? String(x.ano).trim() : '';
   const epoca = n(x.epocaFabricacao);
-  const ruido = [num(x.lavg) && `Lavg de ${num(x.lavg)} dB(A) (dosimetria com q = 5)`, num(x.leq) && `Leq de ${num(x.leq)} dB(A) (q = 3)`,
-    nenFicha(x) ? `NEN de ${nenFicha(x)} dB(A) (q = 5) para a jornada de ${String(x.jornadaLaudo).trim()} h do laudo de origem`
+  // trabalhista: sem NEN (critério previdenciário); dB(A) com uma casa decimal
+  const prevF = contextoLegal(dados?.c || {}).prev !== false;
+  const ruido = [num(x.lavg, 1) && `Lavg de ${num(x.lavg, 1)} dB(A) (dosimetria com q = 5)`, num(x.leq, 1) && `Leq de ${num(x.leq, 1)} dB(A) (q = 3)`,
+    !prevF ? '' : nenFicha(x) ? `NEN de ${nenFicha(x)} dB(A) (q = 5) para a jornada de ${String(x.jornadaLaudo).trim()} h do laudo de origem`
       : num(x.nenLaudo, 1) && `NEN de ${num(x.nenLaudo, 1)} dB(A) no laudo de origem [[conferir: informe o Lavg e a jornada do laudo no paradigma para o cálculo com q = 5]]`,
     num(x.duracaoRuidoMin, 1) && `amostra de ${num(x.duracaoRuidoMin, 1)} min`].filter(Boolean);
   const vci = [num(x.arep) && `aceleração (arep) de ${num(x.arep)} m/s²`, num(x.arenLaudo) && `aren de ${num(x.arenLaudo)} m/s²`, num(x.vdvrLaudo) && `VDVR de ${num(x.vdvrLaudo)} m/s^1,75`,
@@ -1218,7 +1224,7 @@ export function fichaParadigma(d, p, dados) {
   ].filter(([, v]) => String(v || '').trim());
   return d.quadro(`Ficha do paradigma ${rotuloParadigma(p)}`, [['Item', 'Registro'], ...linhas],
     { larguras: [0.26, 0.74], tam: 9, alinhar: 'left', semRevisao: true,
-      fonte: `${deTerceiro(p) ? 'Laudo pericial juntado aos autos (prova emprestada)' : 'Banco de paradigmas do signatário'}. Valores normalizados (NEN, aren, VDVR) referem-se à jornada do laudo de origem; a aplicação a este caso está na memória de cálculo.` });
+      fonte: `${deTerceiro(p) ? 'Laudo pericial juntado aos autos (prova emprestada)' : 'Banco de paradigmas do signatário'}. Valores normalizados (${prevF ? 'NEN, ' : ''}aren, VDVR) referem-se à jornada do laudo de origem; a aplicação a este caso está na memória de cálculo.` });
 }
 
 // "Integram o presente laudo o Anexo I – ... e os Apêndices A a C – ..."

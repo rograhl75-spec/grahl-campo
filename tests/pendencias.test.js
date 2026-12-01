@@ -102,7 +102,7 @@ describe('ruído com q = 3 (NHO-01)', async () => {
     const c = calculados({ agente: 'Ruído', q: '3 (NHO-01)', dose: '80', lavg: '86', jornada: '8h', tempoAmostragem: '8h' }, { prev: false });
     expect(c.find((x) => /NR-15/.test(x[0]))[1]).toMatch(/q = 5/);
   });
-  it('previdenciário: q = 3 não serve antes de 19/11/2003', async () => {
+  it('previdenciário: q = 3 não serve em nenhum período (critério do signatário: q = 5)', async () => {
     const { avaliarPeriodos } = await import('../src/docx/conclusao.js');
     const dados = { periodos: [{ id: 'p', data: { empresa: 'Usina Ômega', inicio: '2002-01-01', fim: '2004-12-31' } }],
       postos: [{ id: 'x1', data: { nome: 'Caldeira – Usina Ômega' } }], paradigmas: new Map(), epis: [], c: {}, perfil: {},
@@ -112,8 +112,8 @@ describe('ruído com q = 3 (NHO-01)', async () => {
     const depois = a.segs.find((s) => s.ini === '2003-11-19');
     expect(antes.itens[0].t).toMatch(/q = 5/);
     expect(antes.caracteriza).not.toBe('SIM');
-    expect(depois.itens[0].t).toMatch(/NEN \(q = 3, NHO-01\) 88,0/);
-    expect(depois.caracteriza).toBe('SIM');
+    expect(depois.itens[0].t).toMatch(/q = 5/);
+    expect(depois.caracteriza).not.toBe('SIM');
   });
 });
 

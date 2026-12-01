@@ -4,7 +4,7 @@ import { db, createRecord, softDelete, updateFields } from '../db.js';
 import { avisarAlteracao, obterAnexo } from '../sync.js';
 import {
   importarBaseJson, exportarBaseJson, tsDaBase, sugerirParaVinculo, paraResultadoBusca, lerJsonVeiculos, adicionarParadigmas, guardarAnexo, PROMPT_LAUDO_ANTIGO,
-  rotuloParadigma, certificadoVencido, REGRA_CERT_MESES_PADRAO, resolverCodigosDuplicados, referenciasARevisar,
+  rotuloParadigma, certificadoVencido, REGRA_CERT_MESES_PADRAO, resolverCodigosDuplicados, referenciasARevisar, validarParadigma, proximoCodigo,
 } from '../paradigmas.js';
 import {
   CATEGORIAS_MAQUINA, GRUPOS_MAQUINA, OPCOES_CATEGORIA, ORIGEM_DADO, FAMILIAS_MAQUINAS, LIMITES, CAMPOS_ESTAT, PROMPT_MAQUINAS,
@@ -111,10 +111,7 @@ function useParadigmas() {
 }
 
 function alertas(p, meses) {
-  const d = p.data, out = [];
-  if (certificadoVencido(d.ruidoCertData, d.dataMedicao, meses)) out.push(`certificado do dosímetro com mais de ${meses} meses na data da medição`);
-  if (certificadoVencido(d.vibCertData, d.dataMedicao, meses)) out.push(`certificado do medidor de vibração com mais de ${meses} meses na data da medição`);
-  return out;
+  return validarParadigma(p.data, meses);
 }
 
 function Veiculos() {
@@ -127,7 +124,7 @@ function Veiculos() {
   const fams = [...new Set(lista.map((p) => p.data.familia).filter(Boolean))].sort();
   const t = busca.toLowerCase();
   const filtrados = lista.filter((p) => (!fam || p.data.familia === fam) && (!t || JSON.stringify(p.data).toLowerCase().includes(t)));
-  const novo = async () => { const r = await createRecord('paradigma', null, { codigo: '', situacao: 'Revisar' }); avisarAlteracao(); setAberto(r.id); };
+  const novo = async () => { const r = await createRecord('paradigma', null, { codigo: await proximoCodigo(), situacao: 'Revisar' }); avisarAlteracao(); setAberto(r.id); };
   return (
     <div class="grade">
       <AvisoCodigos />
@@ -212,7 +209,7 @@ function Maquinas() {
     return true;
   });
   const novo = async (origem) => {
-    const r = await createRecord('paradigma', null, { codigo: '', situacao: 'Revisar', categoriaMaquina: cat ? OPCOES_CATEGORIA[CATEGORIAS_MAQUINA.findIndex((c) => c.cod === cat)] : '', origemDado: origem, fonteTipo: /Literatura/.test(origem) ? 'Literatura' : '' });
+    const r = await createRecord('paradigma', null, { codigo: await proximoCodigo(), situacao: 'Revisar', categoriaMaquina: cat ? OPCOES_CATEGORIA[CATEGORIAS_MAQUINA.findIndex((c) => c.cod === cat)] : '', origemDado: origem, fonteTipo: /Literatura/.test(origem) ? 'Literatura' : '' });
     avisarAlteracao(); setAberto(r.id);
   };
   const criarFamilias = async () => {

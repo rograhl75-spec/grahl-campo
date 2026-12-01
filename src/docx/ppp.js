@@ -153,7 +153,7 @@ export async function ppp(caseId, dadosProntos) {
   // medições (ruído, calor, vibração, químicos) dos postos do vínculo que superam o limite entram pela síntese
   // risco à integridade física (fora do Anexo IV) não é fator de risco do campo 15: só as observações
   const linhasMed = dentro.flatMap(({ r, idx }) => (av[idx]?.segs || []).flatMap((s) => s.itens.filter((i) => i.sup && !i.categoria && !i.agente && !i.integridade)
-    .map((i) => [`${dataBR(s.ini)} a ${fimTxt(r, s.fim)}`, 'F', i.t.split(':')[0], i.t.replace(/^[^:]+:\s*/, '').replace(/\s[>≤].*$/, ''), /Ruído/.test(i.t) ? (s.fim <= '2003-11-18' ? 'NR-15, Anexo 1' : 'NHO-01') : 'NHO', '[[S/N]]', s.fim < '1998-12-03' ? 'Não se aplica' : '[[S/N]]', '—'])));
+    .map((i) => [`${dataBR(s.ini)} a ${fimTxt(r, s.fim)}`, 'F', i.t.split(':')[0], i.t.replace(/^[^:]+:\s*/, '').replace(/\s[>≤].*$/, ''), /Ruído/.test(i.t) ? (s.fim <= '2003-11-18' ? 'NR-15, Anexo 1' : 'NHO-01') : /Calor|IBUTG/i.test(i.t) ? 'NHO-06' : /VCI|corpo inteiro/i.test(i.t) ? 'NHO-09' : /VMB|mãos e braços/i.test(i.t) ? 'NHO-10' : 'NHO', semEpi ? 'Não' : '[[S/N]]', s.fim < '1998-12-03' ? 'Não se aplica' : semEpi ? 'Não' : '[[S/N]]', '—'])));
   // uma linha por janela de exposição, partida em 13/10/1996 (EPC) e 02/12/1998 (EPI): antes desses marcos os campos
   // não se aplicam (art. 281, § 4º-A, da IN 128/2022, red. IN 170/2024)
   // Quebras de período só onde algo do formulário muda:
@@ -206,7 +206,7 @@ export async function ppp(caseId, dadosProntos) {
   // ---------------- Seção IV ----------------
   d.h1('', 'Seção IV – Responsáveis pelas informações');
   d.texto('Declaramos, para todos os fins de direito, que as informações prestadas neste documento são verídicas e foram transcritas fielmente dos registros administrativos, das demonstrações ambientais e dos programas médicos de responsabilidade da empresa. É de nosso conhecimento que a prestação de informações falsas neste documento constitui crime de falsificação de documento público, nos termos do art. 297 do Código Penal, e, também, que tais informações são de caráter privativo do trabalhador, constituindo crime, nos termos da Lei nº 9.029/1995, práticas discriminatórias decorrentes de sua exigibilidade por outrem, bem como de sua divulgação para terceiros, ressalvado quando exigidas pelos órgãos públicos competentes.');
-  d.identificacao([['19 – Data de emissão do PPP', dataBR(hojeLocal())], ['20.1 – NIT / CPF do representante legal', v(c.pppRepresentanteNit) || '[[NIT]]'],
+  d.identificacao([['19 – Data de emissão do PPP', dataBR(hojeLocal())], ['20.1 – NIT / CPF do representante legal', v(c.pppRepresentanteNit) || (/Pr[oó]prio/.test(c.pppEmitente || '') ? v(c.pppNit) || v(c.autorCpf) : '') || '[[NIT]]'],
     ['20.2 – Nome do representante legal', v(c.pppRepresentante) || (/Pr[oó]prio/.test(c.pppEmitente || '') ? v(c.autorNome) : '[[representante legal]]')]]);
   d.add(p([run('_____________________________________')], { align: 'center', before: 480, after: 0 }));
   d.add(p([run(/Pr[oó]prio/.test(c.pppEmitente || '') ? 'Assinatura do segurado (emitente do PPP)' : 'Carimbo e assinatura do representante legal', { size: 9, color: '475569', np: true })], { align: 'center', after: 240 }));

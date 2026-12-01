@@ -25,7 +25,7 @@ import { createRecord, caseChildren } from '../db.js';
 import { CAMPOS_FDS, promptFds, lerJsonFds, aplicarFds, componentesDoTexto } from '../fds.js';
 import { PRODUTOS_REPRESENTATIVOS, fichaDoRepresentativo } from '../data/produtosRepresentativos.js';
 import { conferenciaLocal, linhaDoTempo, promptConferencia, lerConferencia, divergenciasParaPreliminares } from '../conferenciaCruzada.js';
-import { ehAssistenteTecnico } from '../schema.js';
+import { ehAssistenteTecnico, ehParecerTecnico } from '../schema.js';
 
 // Banco de profissões: carrega no caso os agentes avaliados, o CBO e a profissiografia já estudados
 const chaveAgente = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s*\(.*$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -629,6 +629,8 @@ function IncluirRepresentativo({ rec }) {
 // Conferência cruzada CTPS × CNIS × PPP × LTCAT: linha do tempo e checagens locais (sem custo) e a leitura dos autos pelo Claude
 function ConferenciaCruzada({ rec, periodos }) {
   const c = rec.data;
+  const extraJ = c.tipoAtuacao === 'Extrajudicial';
+  const ondeDocs = extraJ ? 'nos arquivos recebidos' : 'nos autos guardados';
   const prev = contextoLegal(c).prev;
   const { vinculos, avisos } = conferenciaLocal(periodos);
   const lt = linhaDoTempo(vinculos);
@@ -664,9 +666,9 @@ function ConferenciaCruzada({ rec, periodos }) {
           </div>
         )}
         {avisos.length > 0 && <ul class="lista-avisos">{avisos.map((a) => <li>{a.texto}</li>)}</ul>}
-        <p class="dica">O Claude lê os autos guardados e confere, em cada vínculo, as datas e a função na CTPS, no CNIS e no PPP, o responsável técnico do PPP em cada período e se o LTCAT cobre a época do vínculo. Cada divergência vem com o evento e a página.</p>
-        <BotaoClaudeDireto rotulo={res ? 'Conferir de novo com o Claude' : 'Conferir os documentos com o Claude'} sec={!!res} anexos={() => anexosDosAutos(rec.id)} permitirArquivos rotuloArquivos="Anexar CTPS, CNIS, PPP ou LTCAT que não estão nos autos guardados"
-          instrucao={() => promptConferencia(vinculos, { assistente: ehAssistenteTecnico(c) })}
+        <p class="dica">O Claude lê os documentos {ondeDocs} e confere, em cada vínculo, as datas e a função na CTPS, no CNIS e no PPP, o responsável técnico do PPP em cada período e se o LTCAT cobre a época do vínculo. Cada divergência vem com {extraJ ? 'o documento' : 'o evento'} e a página.</p>
+        <BotaoClaudeDireto rotulo={res ? 'Conferir de novo com o Claude' : 'Conferir os documentos com o Claude'} sec={!!res} anexos={() => anexosDosAutos(rec.id)} permitirArquivos rotuloArquivos={`Anexar CTPS, CNIS, PPP ou LTCAT que não estão ${ondeDocs}`}
+          instrucao={() => promptConferencia(vinculos, { assistente: ehAssistenteTecnico(c), extrajudicial: extraJ, parecer: ehAssistenteTecnico(c) || ehParecerTecnico(c) })}
           onResposta={async (t) => {
             try { const r = lerConferencia(t); await updateFields(rec.id, { conferenciaCruzada: JSON.stringify(r), conferenciaEm: new Date().toISOString() }); avisarAlteracao(); setErro(''); return `${r.divergencias.length} divergência(s) encontrada(s).`; } catch (e) { setErro(e.message); return ''; }
           }} />

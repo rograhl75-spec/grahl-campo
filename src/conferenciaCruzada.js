@@ -53,9 +53,12 @@ export function linhaDoTempo(vinculos = []) {
   };
 }
 
-export function promptConferencia(vinculos = [], { assistente = false } = {}) {
+export function promptConferencia(vinculos = [], { assistente = false, extrajudicial = false, parecer = assistente } = {}) {
+  const onde = extrajudicial ? 'nos arquivos anexados' : 'nos autos anexados';
+  const quem = assistente ? 'assistente técnico' : extrajudicial ? 'responsável técnico' : 'perito';
+  const doc = parecer ? 'parecer' : 'laudo';
   const lista = vinculos.map((v) => `- ${v.v}: ${v.empresa} – ${br(v.inicio)} a ${v.aberto ? 'atual' : br(v.fim)} – ${v.cargo}${v.fonte ? ` (fonte no app: ${v.fonte})` : ''}`).join('\n');
-  return `Sou o ${assistente ? 'assistente técnico' : 'perito'}. Faça a CONFERÊNCIA CRUZADA dos documentos do segurado nos autos anexados – CTPS (ou ficha de registro), CNIS, PPP e LTCAT/laudos da empresa –, vínculo por vínculo. Não redija laudo: só aponte o que bate e o que diverge.
+  return `Sou o ${quem}. Faça a CONFERÊNCIA CRUZADA dos documentos do segurado ${onde} – CTPS (ou ficha de registro), CNIS, PPP e LTCAT/laudos da empresa –, vínculo por vínculo. Não redija laudo: só aponte o que bate e o que diverge.
 
 VÍNCULOS CADASTRADOS NO APP
 ${lista || '(nenhum: monte a lista pelos documentos)'}
@@ -67,12 +70,12 @@ O QUE CONFERIR EM CADA VÍNCULO
 4. LTCAT/laudo da empresa: ano de elaboração × período do vínculo (laudo posterior sem declaração de que as condições não mudaram; laudo anterior ao período); setor e função avaliados × os do segurado; agentes do LTCAT × agentes do PPP.
 5. CNIS: só vínculos, datas e benefícios por incapacidade (B31/B91) dentro dos vínculos. Não comente recolhimentos, indicadores de pendência nem custeio.
 6. CNPJ e razão social: os mesmos em todos os documentos (sucessão de empresas, filial).
-Use a localização de cada dado nos autos (eproc: "ev. 1, OUT5, p. 3"; Projudi: "mov. 12.3, p. 4"; PJe: "ID 1234567, p. 2"). Não invente: o que não está nos autos é "não consta".
+${extrajudicial ? 'Use a localização de cada dado: o nome do arquivo e a página (ex.: "PPP_Empresa.pdf, p. 2"). Não invente: o que não está nos documentos é "não consta".' : 'Use a localização de cada dado nos autos (eproc: "ev. 1, OUT5, p. 3"; Projudi: "mov. 12.3, p. 4"; PJe: "ID 1234567, p. 2"). Não invente: o que não está nos autos é "não consta".'}
 
 FORMATO DA RESPOSTA
 Responda SOMENTE com um bloco JSON:
 {"linhas": [{"vinculo": "V1", "empresa": "", "ctps": "datas e cargo (local)", "cnis": "datas (local)", "ppp": "período, função, responsável técnico por período, código (local) – ou não consta", "ltcat": "ano, setor e funções avaliadas (local) – ou não consta", "situacao": "Confere | Divergente | Falta documento"}],
- "divergencias": [{"vinculo": "V1", "tipo": "Datas | Função | Responsável técnico | LTCAT fora do período | Documento ausente | CNPJ | Agentes | EPI | Outro", "gravidade": "Alta | Média | Baixa", "descricao": "o que diverge, com os dois valores", "onde": "localização nos autos", "sugestao": "o que fazer: pedir o documento, quesito, ressalva no ${assistente ? 'parecer' : 'laudo'}"}],
+ "divergencias": [{"vinculo": "V1", "tipo": "Datas | Função | Responsável técnico | LTCAT fora do período | Documento ausente | CNPJ | Agentes | EPI | Outro", "gravidade": "Alta | Média | Baixa", "descricao": "o que diverge, com os dois valores", "onde": "localização", "sugestao": "o que fazer: pedir o documento, quesito, ressalva no ${doc}"}],
  "beneficios": [{"especie": "B31 | B91 | outro", "inicio": "dd/mm/aaaa", "fim": "dd/mm/aaaa", "vinculo": "V1", "onde": ""}]}`;
 }
 

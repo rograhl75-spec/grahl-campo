@@ -16,7 +16,7 @@ const SUPL = ['Sim', 'Não'];
 const CAMPOS = [
   ['origem', 'Origem', 'select', OPCOES_ORIGEM],
   ['numero', 'Número', 'text'],
-  ['ref', 'Onde está nos autos (ex.: ev. 1, INIC1, p. 9)', 'text'],
+  ['ref', 'Onde está (evento ou documento e página – ex.: ev. 1, INIC1, p. 9)', 'text'],
   ['texto', 'Texto literal do quesito', 'area'],
   ['resposta', 'Anotações / resposta (em campo ou no escritório)', 'area'],
   ['suplementar', 'Suplementar (formulado depois do laudo)?', 'select', SUPL],

@@ -90,7 +90,7 @@ export const FASE = [
 
 // Data da vistoria marcada (hoje ou adiante) e caso ainda antes da diligência: a fase passa a "Diligência agendada"
 const FASES_ANTES_DA_VISTORIA = ['', 'A preparar', 'Aguardando depósito dos honorários'];
-export function faseComVistoriaMarcada(c = {}, hoje = new Date().toISOString().slice(0, 10)) {
+export function faseComVistoriaMarcada(c = {}, hoje = (() => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); })()) {
   const data = String(c.dataDiligencia || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || data < hoje) return null;
   return FASES_ANTES_DA_VISTORIA.includes(c.fase || '') ? 'Diligência agendada' : null;

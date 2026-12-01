@@ -1,4 +1,6 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import { prazosDoCaso, venceEm, diasUteisAte } from '../prazos.js';
+import { dataBR } from '../docx/reports.js';
 import { Component } from 'preact';
 import { db, softDelete, updateFields } from '../db.js';
 import { avisarAlteracao } from '../sync.js';
@@ -90,6 +92,7 @@ export function Caso({ id, aba }) {
         ))}
         {rec.data.legado && <a href={`#/caso/${id}/antigo`} class={`extra ${aba === 'antigo' ? 'ativo' : ''}`}><Icone nome="pasta" /> App antigo</a>}
       </nav>
+      <AlertaPrazos rec={rec} id={id} />
       {proxima && proxima.k !== aba && (
         <a class="proximo-passo" href={`#/caso/${id}/${proxima.k}`}>➜ Próximo passo: <b>{proxima.n}. {extraJ && proxima.rotExtra ? proxima.rotExtra : proxima.rot}</b> – {textoEtapa(proxima)}</a>
       )}
@@ -204,6 +207,7 @@ function Resumo({ rec }) {
       <section class="bloco">
         <h3>Datas e prazos</h3>
         <CamposCompactos rec={rec} campos={prazos} sempre={['dataDiligencia', 'horaDiligencia', 'prazoLaudo']} />
+        <ListaPrazos rec={rec} />
       </section>
       {extra && contextoLegal(c).prev && !ehParecerTecnico(c) && (
         <section class="bloco">
@@ -287,5 +291,57 @@ function EscolherTrabalho({ rec }) {
         ))}
       </div>
     </section>
+  );
+}
+
+
+// ---------- Prazos com contagem (leitura da intimação + dias, úteis ou corridos) ----------
+const novoId = () => `pz-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+function rotuloDias(n) { return n === 0 ? 'vence hoje' : n > 0 ? `faltam ${n} dia${n === 1 ? '' : 's'} úte${n === 1 ? 'il' : 'is'}` : `vencido há ${-n} dia${n === -1 ? '' : 's'} úte${n === -1 ? 'il' : 'is'}`; }
+
+export function ListaPrazos({ rec }) {
+  const lista = Array.isArray(rec.data.prazos) ? rec.data.prazos : [];
+  const calc = prazosDoCaso(rec.data);
+  const [verFeitos, setVerFeitos] = useState(false);
+  const gravar = async (nova) => { await updateFields(rec.id, { prazos: nova }); avisarAlteracao(); };
+  const mudar = (id, k, v) => gravar(lista.map((p) => (p.id === id ? { ...p, [k]: v } : p)));
+  const mostrar = calc.filter((p) => verFeitos || !p.feito);
+  return (
+    <div class="prazos-lista">
+      <p class="falta-grupo-tit"><b>Prazos com contagem</b> <small class="dica">intimações e determinações: data da leitura + dias (úteis pelo CPC, com feriados nacionais e o recesso de 20/12 a 20/01)</small></p>
+      {mostrar.map((p) => {
+        const n = p.vence ? diasUteisAte(p.vence) : null;
+        return (
+          <div class={`prazo-item ${p.feito ? 'feito' : n !== null && n < 0 ? 'vencido' : n !== null && n <= 2 ? 'urgente' : ''}`} key={p.id}>
+            <input class="cresce" type="text" placeholder="O que fazer (ex.: manifestar-se sobre os quesitos do autor)" value={p.oque || ''} onChange={(e) => mudar(p.id, 'oque', e.currentTarget.value)} />
+            <div class="prazo-linha">
+              <label>Mov./evento <input type="text" size="6" value={p.ref || ''} onChange={(e) => mudar(p.id, 'ref', e.currentTarget.value)} /></label>
+              <label>Leitura / intimação <input type="date" value={p.inicio || ''} onChange={(e) => mudar(p.id, 'inicio', e.currentTarget.value)} /></label>
+              <label>Dias <input type="number" min="1" style="width:4.5em" value={p.dias || ''} onChange={(e) => mudar(p.id, 'dias', e.currentTarget.value)} /></label>
+              <label><input type="checkbox" checked={p.uteis !== false} onChange={(e) => mudar(p.id, 'uteis', e.currentTarget.checked)} /> úteis</label>
+              <label><input type="checkbox" checked={!!p.feito} onChange={(e) => mudar(p.id, 'feito', e.currentTarget.checked)} /> cumprido</label>
+              <button type="button" class="mini perigo" title="Excluir" onClick={async () => { if (await confirmar('Excluir este prazo?')) gravar(lista.filter((x) => x.id !== p.id)); }}>✕</button>
+            </div>
+            <small class="dica">{p.vence ? <>Vence em <b>{dataBR(p.vence)}</b>{!p.feito && n !== null ? ` – ${rotuloDias(n)}` : ''}{p.venceManual ? ' (data digitada)' : ''}</> : 'Informe a data da leitura e os dias para o app calcular o vencimento.'}
+              {' '}<label class="suave">· vencimento fixo <input type="date" value={p.venceManual || ''} onChange={(e) => mudar(p.id, 'venceManual', e.currentTarget.value)} /></label></small>
+          </div>
+        );
+      })}
+      <div class="linha-botoes">
+        <button type="button" class="mini" onClick={() => gravar([...lista, { id: novoId(), oque: '', ref: '', inicio: '', dias: '', uteis: true }])}>＋ Prazo</button>
+        {calc.some((p) => p.feito) && <button type="button" class="mini sec" onClick={() => setVerFeitos(!verFeitos)}>{verFeitos ? 'Esconder cumpridos' : `Ver cumpridos (${calc.filter((p) => p.feito).length})`}</button>}
+      </div>
+    </div>
+  );
+}
+
+// faixa no topo do caso: prazo aberto vencido ou a 2 dias úteis
+function AlertaPrazos({ rec, id }) {
+  const abertos = prazosDoCaso(rec.data).filter((p) => !p.feito && p.vence).map((p) => ({ ...p, n: diasUteisAte(p.vence) })).filter((p) => p.n <= 2).sort((a, b) => a.n - b.n);
+  if (!abertos.length) return null;
+  return (
+    <a class={`alerta-prazo ${abertos[0].n < 0 ? 'vencido' : ''}`} href={`#/caso/${id}/autos`}>
+      ⏰ {abertos.map((p) => `${p.oque || 'Prazo'}${p.ref ? ` (${p.ref})` : ''}: ${dataBR(p.vence)} – ${rotuloDias(p.n)}`).join(' · ')}
+    </a>
   );
 }

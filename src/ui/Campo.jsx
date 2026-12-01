@@ -28,6 +28,7 @@ import { guardarAnexo, guardarAnexoSemRepetir, LIMITE_NUVEM } from '../paradigma
 import { obterAnexo } from '../sync.js';
 import { DESC_APENDICE, DESC_ANEXO_DOC, LETRAS, tituloSugerido } from '../apendices.js';
 import { lerAnotacao, promptAnotacoes, promptRelatoriosMedicao } from '../notas.js';
+import { montarPromptPergunta, marcasNoTexto } from '../gravacaoPergunta.js';
 import { lerJsonIA, aplicarIA, faseAvanca, promptRevisaoCampo } from '../aiimport.js';
 import { pendenciasDoCaso } from '../pendencias.js';
 import { BotoesFoto, Miniaturas, Fotos } from './Fotos.jsx';
@@ -612,7 +613,7 @@ function GravacoesDoCaso({ rec }) {
       {audios.map((a) => (
         <div class="audio-item" key={a.id}>
           <span><b>{a.data.nome || 'gravação'}</b><br /><small>{a.data.duracaoSeg ? `${mmss(a.data.duracaoSeg)} · ` : ''}{String((Number(a.data.tamanho || 0) / 1048576).toFixed(1)).replace('.', ',')} MB{a.data.soLocal ? ' · só no aparelho em que foi gravada' : ''}</small></span>
-          {urls[a.id] ? <audio controls src={urls[a.id]} preload="metadata" /> : <button type="button" class="mini" onClick={() => ouvir(a)}>▶ Ouvir</button>}
+          {urls[a.id] ? <audio id={`aud-${a.id}`} controls src={urls[a.id]} preload="metadata" /> : <button type="button" class="mini" onClick={() => ouvir(a)}>▶ Ouvir</button>}
           <button type="button" class="mini" onClick={() => transcreverGravacao(a, setMsg)}>📝 {a.data.transcricao ? 'Transcrever de novo' : 'Transcrever com o Gemini'}</button>
           <button type="button" class="mini sec" onClick={() => baixarMp3(a, setMsg)}>⬇ MP3</button>
           <button type="button" class="mini sec" onClick={() => baixarAudio(a, setMsg)}>⬇ Original</button>
@@ -620,6 +621,7 @@ function GravacoesDoCaso({ rec }) {
             <button type="button" class="mini sec" onClick={async () => { try { await navigator.clipboard.writeText(a.data.transcricao); setMsg('✓ Transcrição copiada.'); } catch { setMsg('Não foi possível copiar.'); } }}>Copiar</button></details>}
         </div>
       ))}
+      <PerguntaGravacoes audios={audios} urls={urls} ouvir={ouvir} />
       <small class="dica">Toque em "📝 Transcrever com o Gemini" (chave em Configurações → Gemini): a transcrição fica guardada na gravação e entra sozinha nas anotações enviadas ao Claude, no quadro "Depois". Sem a chave: baixe o MP3 e envie ao Gemini pelo site.</small>
       {msg && <small class={msg.startsWith('✓') || msg.startsWith('Convertendo') ? 'dica' : 'aviso-txt'}>{msg}</small>}
     </div>
@@ -1228,6 +1230,7 @@ function AnotacoesDiligencia({ rec, meet = false }) {
           <div><b>Diligência já feita? Importe as anotações com o Claude</b><br /><small>Google Keep, Word, PDF, texto, relatórios dos medidores e fotos de anotações: o Claude organiza diligência, postos, medições e entrevista.</small></div>
           <button type="button" onClick={() => setAberto(true)}>Abrir</button>
         </div>
+        {!meet && <PerguntaGravacoes audios={transcricoes} />}
       </section>
     );
   }
@@ -1249,6 +1252,7 @@ function AnotacoesDiligencia({ rec, meet = false }) {
       ))}
       {guardadas.length > 0 && <small class="dica">{guardadas.length} arquivo(s) de anotações guardado(s) no caso.</small>}
       {(transcricoes.length > 0 || guardadas.length > 0 || vistoriasDoCaso(rec.data).some((x) => String(x.transcricao || '').trim())) && <small class="dica">✓ Entram junto no envio ao Claude: {[transcricoes.length && `${transcricoes.length} transcrição(ões) do Gemini`, vistoriasDoCaso(rec.data).some((x) => String(x.transcricao || '').trim()) && 'a transcrição/ditado da vistoria', !textos.length && guardadas.length && `${guardadas.length} arquivo(s) de anotações já guardado(s)`].filter(Boolean).join(', ')}.</small>}
+      {!meet && <PerguntaGravacoes audios={transcricoes} />}
       <label class="campo campo-area"><span class="rotulo">{meet ? 'Texto das anotações do Gemini ou da transcrição do Meet' : 'Texto da nota do Google Keep (ou outro texto)'}</span>
         <textarea rows={5} value={colado} onInput={(e) => setColado(e.currentTarget.value)} placeholder={meet ? 'No Google Docs: Ctrl+A, Ctrl+C e cole aqui.' : 'No Keep: abra a nota, selecione todo o texto, copie e cole aqui.'} />
       </label>
@@ -1328,5 +1332,55 @@ function EntrevistaVinculos({ rec }) {
       })}
       {ps.some((r) => ehVinculoMotorista(r)) && <ParadigmasDosVinculos rec={rec} />}
     </section>
+  );
+}
+
+
+// pergunta livre sobre as gravações transcritas: a resposta cita a fala e o minuto ([G1 12:40]), e o minuto toca o trecho
+function PerguntaGravacoes({ audios, urls = {}, ouvir }) {
+  const comTexto = [...audios].filter((a) => String(a.data.transcricao || '').trim()).sort((a, b) => a.createdAt - b.createdAt);
+  const [pergunta, setPergunta] = useState('');
+  const [resp, setResp] = useState('');
+  const [proprio, setProprio] = useState(null); // tocador próprio, quando a lista de gravações não está na tela
+  const [aviso, setAviso] = useState('');
+  useEffect(() => () => { if (proprio) URL.revokeObjectURL(proprio.url); }, [proprio]);
+  if (!comTexto.length) return null;
+  const tocar = async ({ g, seg }) => {
+    const a = comTexto[g - 1];
+    if (!a) return;
+    setAviso('');
+    try {
+      if (ouvir) {
+        if (!urls[a.id]) await ouvir(a);
+        for (let i = 0; i < 20; i += 1) {
+          const el = document.getElementById(`aud-${a.id}`);
+          if (el) { el.currentTime = Math.max(0, seg - 2); el.play().catch(() => {}); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+      const url = proprio?.id === a.id ? proprio.url : URL.createObjectURL(await blobDoAudio(a));
+      setProprio({ id: a.id, url, seg, nome: a.data.nome, n: Date.now() });
+    } catch (err) { setAviso(err.message || String(err)); }
+  };
+  const partes = [];
+  let pos = 0;
+  for (const m of marcasNoTexto(resp)) {
+    partes.push(resp.slice(pos, m.inicio));
+    partes.push(<button type="button" class="mini sec marca-tempo" title={`ouvir ${comTexto[m.g - 1]?.data.nome || ''}`} onClick={() => tocar(m)}>▶ {m.rotulo.slice(1, -1)}</button>);
+    pos = m.fim;
+  }
+  partes.push(resp.slice(pos));
+  return (
+    <div class="pergunta-gravacao">
+      <span class="rotulo">Perguntar sobre as gravações</span>
+      <small class="dica">Ex.: "o que ele disse sobre o protetor auricular?", "qual a jornada informada em cada empresa?". A resposta traz a fala e o minuto; toque no minuto para ouvir o trecho. {comTexto.length > 1 ? `G1 a G${comTexto.length} = gravações transcritas, da mais antiga para a mais nova.` : ''}</small>
+      <textarea rows={2} value={pergunta} onInput={(e) => setPergunta(e.currentTarget.value)} placeholder="Sua pergunta" />
+      {pergunta.trim() && <BotaoClaudeDireto rotulo="Perguntar" sec simples
+        instrucao={() => montarPromptPergunta(comTexto.map((a) => ({ nome: a.data.nome, texto: a.data.transcricao })), pergunta)}
+        onResposta={(t) => { setResp(t.trim()); return ''; }} />}
+      {resp && <div class="resposta-gravacao">{partes}</div>}
+      {proprio && <div><small class="dica">{proprio.nome}</small><audio key={proprio.n} controls autoplay src={proprio.url} onLoadedMetadata={(e) => { e.currentTarget.currentTime = Math.max(0, proprio.seg - 2); }} /></div>}
+      {aviso && <small class="aviso-txt">{aviso}</small>}
+    </div>
   );
 }

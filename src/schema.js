@@ -28,6 +28,32 @@ export const PAPEL = [
   'Parecer técnico extrajudicial (segurado / advogado)',
 ];
 export const ehParecerTecnico = (c = {}) => /Parecer técnico extrajudicial/i.test(c.papel || '');
+export const ehAssistenteTecnico = (c = {}) => /Assistente técnico/i.test(c.papel || '');
+
+// Nomes das etapas conforme o trabalho: extrajudicial não tem autos nem petições; assistente técnico e parecer
+// produzem parecer, não laudo. Usado nas abas, no "Próximo passo" e nos textos que apontam para uma etapa.
+const NUM_ETAPA = { autos: 1, campo: 2, laudo: 3, peticoes: 4 };
+export function rotuloEtapa(k, c = {}) {
+  const extra = c.tipoAtuacao === 'Extrajudicial';
+  if (k === 'autos') return extra ? 'Documentos' : 'Autos';
+  if (k === 'campo') return 'Campo';
+  if (k === 'laudo') return ehAssistenteTecnico(c) || ehParecerTecnico(c) ? 'Parecer' : 'Laudo';
+  if (k === 'peticoes') return extra ? 'Outros documentos' : 'Petições';
+  return k;
+}
+export const nomeEtapa = (k, c = {}) => `${NUM_ETAPA[k]}. ${rotuloEtapa(k, c)}`;
+// textos fixos que citam "1. Autos", "3. Laudo" ou "4. Petições": troca pelo nome da etapa deste caso
+export function ajustarEtapas(texto, c = {}) {
+  return String(texto ?? '').replace(/\b1\. Autos\b/g, nomeEtapa('autos', c)).replace(/\b3\. Laudo\b/g, nomeEtapa('laudo', c)).replace(/\b4\. Petições\b/g, nomeEtapa('peticoes', c));
+}
+// diligência (judicial) ou vistoria (extrajudicial)
+export const termoDiligencia = (c = {}) => (c.tipoAtuacao === 'Extrajudicial' ? 'Vistoria' : 'Diligência');
+// quem é entrevistado: segurado (previdenciário), servidor, trabalhador
+export function termoEntrevistado(c = {}) {
+  if (/servidor/i.test(c.materia || '') || /Fazenda/i.test(c.justica || '')) return 'servidor';
+  if (contextoLegal(c).prev) return 'segurado';
+  return 'trabalhador';
+}
 
 export const OBJETO = [
   'Insalubridade', 'Periculosidade', 'Aposentadoria especial', 'LTCAT', 'PPP',

@@ -811,7 +811,9 @@ export function nomeDoArquivo(arquivo, c = {}) {
 
 export async function finalizar(d, { titulo, arquivo, c }) {
   const nomeArq = nomeDoArquivo(arquivo, c);
-  const blob = await montarDocx(await modelo(), d.xml(), { imagens: d.imagens, tituloDoc: titulo, comCampos: true, fontes: await fontesEmbutidas() });
+  // pendências que apontam uma etapa: com o nome da etapa deste caso (Documentos, Parecer, Outros documentos)
+  const { ajustarEtapas } = await import('../schema.js');
+  const blob = await montarDocx(await modelo(), c ? ajustarEtapas(d.xml(), c) : d.xml(), { imagens: d.imagens, tituloDoc: titulo, comCampos: true, fontes: await fontesEmbutidas() });
   return { blob, nome: nomeArq };
 }
 

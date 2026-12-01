@@ -6,7 +6,7 @@ import { db, softDelete, updateFields } from '../db.js';
 import { avisarAlteracao } from '../sync.js';
 import { MODELOS_TRABALHO, etapaDaFase, MODALIDADE_AVALIACAO } from '../schema.js';
 import {
-  TIPO_ATUACAO, JUSTICA, MATERIA, PAPEL, OBJETO, FASE, CONTRATADO_POR, CAMPOS_ACIDENTE, ehAcidente, CAMPOS_PROCESSO, CAMPOS_PARTES, CAMPOS_PRAZOS, CAMPOS_HONORARIOS, CAMPOS_RECEBIMENTO_HON, CAMPOS_PPP, tituloCaso, contextoLegal, ehParecerTecnico, FINALIDADE_PARECER, faseComVistoriaMarcada } from '../schema.js';
+  TIPO_ATUACAO, JUSTICA, MATERIA, PAPEL, OBJETO, FASE, CONTRATADO_POR, CAMPOS_ACIDENTE, ehAcidente, CAMPOS_PROCESSO, CAMPOS_PARTES, CAMPOS_PRAZOS, CAMPOS_HONORARIOS, CAMPOS_RECEBIMENTO_HON, CAMPOS_PPP, tituloCaso, contextoLegal, ehParecerTecnico, FINALIDADE_PARECER, faseComVistoriaMarcada, ehAssistenteTecnico, rotuloEtapa, nomeEtapa } from '../schema.js';
 import { useLive, ir } from './hooks.js';
 import { PROFISSOES } from '../data/profissoes.js';
 import { siglaTipo, FASE_COR } from './Casos.jsx';
@@ -35,7 +35,8 @@ export function etapasFeitas(c, cont) {
   const cadastro = !!(c.tipoAtuacao && c.papel && (c.numero || c.autorNome));
   const autos = !!((cont.autos || 0) > 0 || (cont.periodo || 0) > 0 || (c.funcoes || '').trim());
   return {
-    autos: cadastro && autos && ((cont.quesito || 0) > 0 || !!c.semQuesitos || c.tipoAtuacao === 'Extrajudicial'),
+    // extrajudicial: os documentos do segurado ou da empresa anexados (não basta um vínculo digitado)
+    autos: cadastro && autos && (c.tipoAtuacao === 'Extrajudicial' ? (cont.autos || 0) + (cont.documento || 0) > 0 : (cont.quesito || 0) > 0 || !!c.semQuesitos),
     campo: !!c.vistoriaData || (cont.foto || 0) > 0,
     laudo: ['Aguardando manifestação / esclarecimentos', 'Respondendo quesitos suplementares', 'Concluído', 'Arquivado'].includes(c.fase),
   };
@@ -66,8 +67,15 @@ export function Caso({ id, aba }) {
   const extraJ = rec.data.tipoAtuacao === 'Extrajudicial';
   // próximo passo: pela fase do caso (aceite e agendamento → Petições; diligência marcada → Campo; depois → Laudo…)
   const kFase = etapaDaFase(rec.data);
-  const proxima = !rec.data.tipoAtuacao ? null : (kFase === 'autos' || !kFase) && !feitas.autos ? ETAPAS[0] : kFase ? ETAPAS.find((e) => e.k === kFase) : null;
-  const textoEtapa = (e) => (extraJ && e.oExtra ? e.oExtra : e.k === 'laudo' && !contagem.quesito ? 'redija o laudo ou o parecer com o Claude e gere o Word' : e.k === 'peticoes' && kFase === 'peticoes' && ['A preparar', 'Aguardando depósito dos honorários'].includes(rec.data.fase || 'A preparar') ? 'aceite, honorários e data da perícia' : e.o);
+  // 1º os autos/documentos; depois a etapa da fase. Assistente técnico no início: indicação e quesitos (Petições);
+  // etapa da fase já concluída: a próxima que falta (campo → laudo)
+  const at = ehAssistenteTecnico(rec.data);
+  const inicio = ['A preparar', 'Aguardando depósito dos honorários', ''].includes(rec.data.fase || '');
+  let kProx = !feitas.autos ? 'autos' : at && inicio ? 'peticoes' : kFase;
+  if (kProx && kProx !== 'peticoes' && feitas[kProx]) kProx = ['campo', 'laudo'].find((k) => !feitas[k]) || kProx;
+  if (kProx === 'autos' && feitas.autos) kProx = ['campo', 'laudo'].find((k) => !feitas[k]) || '';
+  const proxima = !rec.data.tipoAtuacao || !kProx ? null : ETAPAS.find((e) => e.k === kProx);
+  const textoEtapa = (e) => (extraJ && e.oExtra && e.k === 'autos' ? e.oExtra : at && inicio && e.k === 'peticoes' ? 'indicação de assistente técnico e quesitos' : e.k === 'laudo' && (at || ehParecerTecnico(rec.data)) ? 'redija o parecer com o Claude e gere o Word' : e.k === 'laudo' && !contagem.quesito ? 'redija o laudo com o Claude e gere o Word' : extraJ && e.k === 'peticoes' ? 'proposta de serviços e outros documentos' : extraJ && e.k === 'campo' ? 'registre a vistoria ou a entrevista, as medições e as fotos' : e.k === 'peticoes' && kFase === 'peticoes' && ['A preparar', 'Aguardando depósito dos honorários'].includes(rec.data.fase || 'A preparar') ? 'aceite, honorários e data da perícia' : e.o);
   const n = { autos: contagem.quesito, campo: (contagem.foto || 0) + (contagem.medicao || 0) || undefined };
   return (
     <div class="pagina caso">
@@ -87,14 +95,14 @@ export function Caso({ id, aba }) {
       <nav class="abas etapas">
         {ETAPAS.map((e) => (
           <a href={`#/caso/${id}/${e.k}`} class={`${aba === e.k ? 'ativo' : ''} ${feitas[e.k] ? 'feita' : ''}`} title={feitas[e.k] ? `Etapa ${e.n} – concluída` : `Etapa ${e.n}`}>
-            <span class="num">{e.n}</span>{extraJ && e.rotExtra ? e.rotExtra : e.rot}{feitas[e.k] ? <span class="feita-ok" aria-label="concluída">✓</span> : null}{n[e.k] ? <span class="contador">{n[e.k]}</span> : null}
+            <span class="num">{e.n}</span>{rotuloEtapa(e.k, rec.data)}{feitas[e.k] ? <span class="feita-ok" aria-label="concluída">✓</span> : null}{n[e.k] ? <span class="contador">{n[e.k]}</span> : null}
           </a>
         ))}
         {rec.data.legado && <a href={`#/caso/${id}/antigo`} class={`extra ${aba === 'antigo' ? 'ativo' : ''}`}><Icone nome="pasta" /> App antigo</a>}
       </nav>
       <AlertaPrazos rec={rec} id={id} />
       {proxima && proxima.k !== aba && (
-        <a class="proximo-passo" href={`#/caso/${id}/${proxima.k}`}>➜ Próximo passo: <b>{proxima.n}. {extraJ && proxima.rotExtra ? proxima.rotExtra : proxima.rot}</b> – {textoEtapa(proxima)}</a>
+        <a class="proximo-passo" href={`#/caso/${id}/${proxima.k}`}>➜ Próximo passo: <b>{nomeEtapa(proxima.k, rec.data)}</b> – {textoEtapa(proxima)}</a>
       )}
       {secao && <IrParaSecao id={secao} />}
       {!rec.data.tipoAtuacao && <EscolherTrabalho rec={rec} />}
@@ -147,7 +155,7 @@ function Resumo({ rec }) {
   const cheio = (k) => String(c[k] ?? '').trim() !== '';
   // só os campos que se aplicam a este tipo de trabalho (o que já estiver preenchido sempre aparece)
   const processo = CAMPOS_PROCESSO.filter(([k]) => cheio(k)
-    || (k === 'juizoDeprecante' ? /precat/i.test(c.classe || '') : ['peritoJuizo', 'refLaudo'].includes(k) ? assistente : !extra || ['numero'].includes(k)));
+    || (k === 'juizoDeprecante' ? /precat/i.test(c.classe || '') : ['peritoJuizo', 'refLaudo'].includes(k) ? assistente : !extra));
   const partes = CAMPOS_PARTES.filter(([k]) => !['autorAdv', 'reuAdv'].includes(k) && (cheio(k) || k !== 'contratante' || extra || assistente));
   const posLaudo = ['Aguardando manifestação / esclarecimentos', 'Respondendo quesitos suplementares', 'Concluído', 'Arquivado'].includes(c.fase);
   const prazos = CAMPOS_PRAZOS.filter(([k]) => cheio(k) || k !== 'prazoEsclarecimentos' || posLaudo);
@@ -157,7 +165,7 @@ function Resumo({ rec }) {
   const nItens = honItens.filter(([k]) => cheio(k)).length;
   return (
     <div class="grade dados-caso">
-      <p class="dica largo">A extração dos autos preenche estes dados; aqui você só confere. Aparecem os campos que se aplicam a este tipo de trabalho; os vazios ficam em "＋ campos vazios".</p>
+      <p class="dica largo">A extração {extra ? 'dos documentos' : 'dos autos'} preenche estes dados; aqui você só confere e corrige o que veio errado. Aparecem os campos que se aplicam a este tipo de trabalho; os vazios ficam em "＋ campos vazios".</p>
       <section class="bloco">
         <h3>Classificação</h3>
         <Sel rec={rec} k="fase" label="Fase" opcoes={FASE} vazio={false} />
@@ -200,9 +208,9 @@ function Resumo({ rec }) {
       <section class="bloco">
         <h3>Partes</h3>
         <CamposCompactos rec={rec} campos={partes} sempre={['autorNome', 'reuNome']} />
-        <details class="opcoes-caso"><summary>Advogados (uso interno, não saem nos documentos)</summary>
+        {(!extra || cheio('autorAdv') || cheio('reuAdv')) && <details class="opcoes-caso"><summary>Advogados (uso interno, não saem nos documentos)</summary>
           <Campos rec={rec} campos={CAMPOS_PARTES.filter(([k]) => ['autorAdv', 'reuAdv'].includes(k))} />
-        </details>
+        </details>}
       </section>
       <section class="bloco">
         <h3>Datas e prazos</h3>
@@ -308,7 +316,7 @@ export function ListaPrazos({ rec }) {
   const mostrar = calc.filter((p) => verFeitos || !p.feito);
   return (
     <div class="prazos-lista">
-      <p class="falta-grupo-tit"><b>Prazos com contagem</b> <small class="dica">intimações e determinações: data da leitura + dias (úteis pelo CPC, com feriados nacionais e o recesso de 20/12 a 20/01)</small></p>
+      <p class="falta-grupo-tit"><b>Prazos com contagem</b> <small class="dica">{rec.data.tipoAtuacao === 'Extrajudicial' ? 'prazos combinados com o contratante: data de início + dias (úteis ou corridos)' : 'intimações e determinações: data da leitura + dias (úteis pelo CPC, com feriados nacionais e o recesso de 20/12 a 20/01)'}</small></p>
       {mostrar.map((p) => {
         const n = p.vence ? diasUteisAte(p.vence) : null;
         return (

@@ -518,7 +518,15 @@ function BotaoClaude({ rec, tipo, rotulo = 'Redigir com o Claude', soDireto = fa
   };
   return <>
     {!soCopiar && <BotaoClaudeDireto rotulo={tipo === 'respostas' ? 'Responder os quesitos com o Claude' : tipo === 'respostasPendentes' ? (rotulo || 'Refazer as respostas com pendência') : 'Redigir com o Claude (gera o Word)'}
-      instrucao={async () => { gravarTudoAgora(); return exportarParaClaude(rec.id, tipo); }} anexos={() => anexosDosAutos(rec.id)}
+      instrucao={async () => {
+        gravarTudoAgora();
+        // redigir de novo substitui o texto já auditado e reenvia os autos (custo): confirma antes
+        if (!/^respostas/.test(tipo)) {
+          const red = await ultimaRedacao(rec.id, cartao?.id || tipo);
+          if (red?.data?.md && !(await confirmar('Já existe um texto redigido deste documento (com as auditorias e correções feitas). Redigir de novo reenvia os autos ao Claude e cria um texto novo do zero. Para ajustar o texto atual, use "Revisar e corrigir". Redigir de novo mesmo assim?', { ok: 'Redigir de novo' }))) throw new Error('Cancelado: o texto atual foi mantido.');
+        }
+        return exportarParaClaude(rec.id, tipo);
+      }} anexos={tipo === 'respostasPendentes' ? undefined : () => anexosDosAutos(rec.id)}
       permitirArquivos rotuloArquivos="Anexar outros documentos (opcional)" onResposta={responder} />}
     {!soDireto && <button type="button" class="sec" onClick={copiar}>{temClaude() ? `${rotulo} (copiar para o claude.ai)` : rotulo}</button>}
     {msg && <p class="ok-msg">{msg}</p>}
@@ -658,7 +666,7 @@ function RedacaoDoc({ rec, chaves, titulo, tipo = 'laudo', peticao = false, gera
     } catch (er) { setMsg(`Erro ao importar: ${er.message}`); }
   };
   const botaoImportar = (rot) => <label class="botao-arquivo sec">{rot}<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={importar} /></label>;
-  const gerarWord = async (md) => { const r = await gerar(md); baixarArquivo(r.blob, r.nome); return `${r.nome}${r.faltando ? ` Atenção: ${r.faltando} foto(s) do caso não estão neste aparelho nem na nuvem e ficaram fora do Anexo I – abra o caso no aparelho em que foram tiradas, ou entre na nuvem, e gere de novo.` : ''}`; };
+  const gerarWord = async (md) => { const r = await gerar(md); baixarArquivo(r.blob, r.nome); return `${r.nome}${avisoConferencia(r.conferencia)}${r.faltando ? ` Atenção: ${r.faltando} foto(s) do caso não estão neste aparelho nem na nuvem e ficaram fora do Anexo I – abra o caso no aparelho em que foram tiradas, ou entre na nuvem, e gere de novo.` : ''}`; };
   if (!red) return (
     <details class="mt" open={aberto}>
       <summary><b>Revisar e corrigir{titulo ? ` – ${titulo}` : ''}</b> <small class="suave">– importar o Word</small></summary>
@@ -881,7 +889,14 @@ const ONDE_CORRIGIR = [
 function ConferirAmarelo({ rec, d, rotulo = '' }) {
   const [marcas, setMarcas] = useState(null);
   const [busy, setBusy] = useState(false);
-  const conferir = async () => { gravarTudoAgora(); setBusy(true); try { setMarcas(await marcacoesNoDocumento(() => d.fn(rec.id, {}))); } finally { setBusy(false); } };
+  // com texto redigido guardado, confere o Word que sai desse texto (o que será entregue); senão, o modelo do app
+  const conferir = async () => {
+    gravarTudoAgora(); setBusy(true);
+    try {
+      const red = await ultimaRedacao(rec.id, d.redacao || d.id);
+      setMarcas(await marcacoesNoDocumento(() => (red?.data?.md ? documentoDoClaude(rec.id, red.data.md) : d.fn(rec.id, {}))));
+    } finally { setBusy(false); }
+  };
   const secoes = marcas ? [...new Set(marcas.map((m) => m.secao || 'Outros trechos'))] : [];
   return (
     <div class="conferir-amarelo">
@@ -1006,6 +1021,12 @@ function LaudoEntregue({ rec }) {
   const c = rec.data;
   const extra = c.tipoAtuacao === 'Extrajudicial';
   const registrar = async () => {
+    // antes de registrar a entrega: trechos em amarelo no último texto e pendências do app
+    const red = await ultimaRedacao(rec.id);
+    const amarelos = ((red?.data?.md || '').match(/\[\[/g) || []).length;
+    const { pendenciasDoCaso } = await import('../pendencias.js');
+    const pend = (await pendenciasDoCaso(rec.id).catch(() => [])).filter((p) => !p.respondido && p.tipo !== 'aviso').length;
+    if ((amarelos || pend) && !(await confirmar(`Ainda há ${[amarelos && `${amarelos} trecho(s) em amarelo no último texto`, pend && `${pend} pendência(s) no app`].filter(Boolean).join(' e ')}. Registrar a entrega mesmo assim?`, { ok: 'Registrar mesmo assim' }))) return;
     const hoje = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     await updateFields(rec.id, { laudoData: c.laudoData || hoje, fase: extra ? 'Concluído' : 'Aguardando manifestação / esclarecimentos' });
     avisarAlteracao();

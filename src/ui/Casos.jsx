@@ -7,6 +7,7 @@ import { useLive, ir } from './hooks.js';
 import { usosDaArt, situacaoArt } from '../artUso.js';
 import { sincronizarRecebimentos } from '../recebimentos.js';
 import { useEffect } from 'preact/hooks';
+import { prazosDoCaso, diasUteisAte } from '../prazos.js';
 
 function semAcento(s) {
   return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -52,7 +53,10 @@ function vencidoRelevante(rot, data, d, hoje) {
 }
 export function proximaData(d, hoje = hojeIso()) {
   const datas = [['Diligência', d.dataDiligencia], ['Laudo', d.prazoLaudo], ['Manifestação', d.prazoManifestacao], ['Esclarecimentos', d.prazoEsclarecimentos]];
-  const venc = datas.filter(([r, x]) => vencidoRelevante(r, x, d, hoje)).sort((a, b) => a[1].localeCompare(b[1]));
+  // prazos com contagem: ficam até serem marcados como cumpridos (vencidos não somem)
+  const abertos = prazosDoCaso(d).filter((p) => !p.feito && p.vence).map((p) => [p.oque ? `Prazo: ${p.oque.slice(0, 40)}` : 'Prazo', p.vence]);
+  const venc = [...datas.filter(([r, x]) => vencidoRelevante(r, x, d, hoje)), ...abertos.filter(([, x]) => x < hoje)].sort((a, b) => a[1].localeCompare(b[1]));
+  datas.push(...abertos);
   const fut = datas.filter(([, x]) => x && x >= hoje).sort((a, b) => a[1].localeCompare(b[1]));
   return venc[0] ? [...venc[0], true] : fut[0] ? [...fut[0], false] : null;
 }
@@ -63,6 +67,13 @@ function compromissos(casos) {
   const out = [];
   for (const c of casos) {
     const d = c.data;
+    // prazos com contagem: em qualquer fase (intimação depois do laudo), até serem marcados como cumpridos
+    for (const p of prazosDoCaso(d)) {
+      if (p.feito || !p.vence) continue;
+      const rot = `Prazo: ${p.oque || 'intimação'}${p.ref ? ` (${p.ref})` : ''}`;
+      if (p.vence < hoje) out.push({ c, rot, data: p.vence, vencido: true });
+      else if (p.vence <= lim) out.push({ c, rot, data: p.vence });
+    }
     if (['Concluído', 'Arquivado'].includes(d.fase)) continue;
     for (const [rot, data, hora] of [['Diligência', d.dataDiligencia, d.horaDiligencia], ['Prazo do laudo', d.prazoLaudo], ['Manifestação', d.prazoManifestacao], ['Esclarecimentos', d.prazoEsclarecimentos]]) {
       if (data && data >= hoje && data <= lim) out.push({ c, rot, data, hora });
@@ -120,6 +131,7 @@ export function Casos() {
         <button type="button" class="primario grande" onClick={novo}>＋ Novo caso</button>
       </div>
 
+      <AvisoPrazos casos={casos} />
       <AvisoArts casos={casos} />
       <AvisoRecebimentos />
 
@@ -249,5 +261,32 @@ function AvisoRecebimentos() {
       {r.criados > 0 && <span>✓ {r.criados} trabalho(s) extrajudicial(is) criado(s) no app de recebimentos.</span>}
       {r.pendentes > 0 && <span>{r.pendentes} caso(s) extrajudicial(is) aguardam você ligar ou criar no app de recebimentos: <a href="#/config/recebimentos">Configurações → Recebimentos → Prévia</a>.</span>}
     </div>
+  );
+}
+
+
+// Prazos vencidos ou a até 2 dias úteis, em qualquer caso: sempre visível (também durante a busca)
+function AvisoPrazos({ casos }) {
+  const lista = [];
+  for (const c of casos || []) {
+    if (c.deleted) continue;
+    for (const p of prazosDoCaso(c.data)) {
+      if (p.feito || !p.vence) continue;
+      const n = diasUteisAte(p.vence);
+      if (n <= 2) lista.push({ c, p, n });
+    }
+  }
+  if (!lista.length) return null;
+  lista.sort((a, b) => a.n - b.n);
+  return (
+    <section class="painel aviso-prazos">
+      <h2>⏰ Prazos vencendo</h2>
+      {lista.map(({ c, p, n }) => (
+        <a class={`agenda-item ${n < 0 ? 'vencido' : 'urgente'}`} href={`#/caso/${c.id}/autos`} key={`${c.id}-${p.id}`}>
+          <div class="agenda-data"><b>{dataBR(p.vence).slice(0, 5)}</b><small>{n < 0 ? `vencido há ${-n} dia(s) útil(eis)` : n === 0 ? 'vence hoje' : `faltam ${n} dia(s) útil(eis)`}</small></div>
+          <div class="agenda-info"><div><b>{p.oque || 'Prazo'}</b>{p.ref ? ` – ${p.ref}` : ''}</div><div class="agenda-nome">{c.data.autorNome || 'Caso sem nome'}{c.data.numero ? ` · ${c.data.numero}` : ''}</div></div>
+        </a>
+      ))}
+    </section>
   );
 }

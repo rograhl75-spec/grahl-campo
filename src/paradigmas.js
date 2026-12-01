@@ -170,7 +170,8 @@ export async function importarBaseJson(obj, { versao = 1 } = {}) {
 // Novos paradigmas vindos de laudos antigos (JSON extraído pelo Claude)
 export async function proximoCodigo() {
   const lista = await db.records.where('kind').equals('paradigma').toArray();
-  const max = lista.reduce((m, r) => Math.max(m, Number(String(r.data.codigo || '').replace(/\D/g, '')) || 0), 0);
+  // só códigos no padrão M + número (outros códigos digitados não interferem na sequência)
+  const max = lista.filter((r) => !r.deleted).reduce((m, r) => { const k = String(r.data.codigo || '').trim().match(/^M(\d+)$/i); return k ? Math.max(m, Number(k[1])) : m; }, 0);
   return `M${String(max + 1).padStart(2, '0')}`;
 }
 
@@ -343,7 +344,7 @@ export async function promoverMedicao(caso, medicao, equipamento) {
     situacao: 'Revisar', origemCaso: caso.id,
   };
   d.citacao = extra ? `Extrajudicial – ${d.dataMedicao}` : [d.processo && `Proc. ${d.processo}`, d.vara, d.dataMedicao].filter(Boolean).join(' – ');
-  if (m.agente === 'Ruído') Object.assign(d, { lavg: m.lavg || '', duracaoRuidoMin: m.tempoAmostragem || '', jornadaLaudo: m.jornada || '' });
+  if (m.agente === 'Ruído') Object.assign(d, { lavg: m.lavg || '', duracaoRuidoMin: m.tempoAmostragem || '', jornadaLaudo: isFinite(horasDia(m.jornada)) ? String(Math.round(horasDia(m.jornada) * 100) / 100).replace('.', ',') : '' });
   if (/corpo inteiro/.test(m.agente || '')) Object.assign(d, { arep: m.aren || '', arenLaudo: m.aren || '', vdvrLaudo: m.vdv || '', eixoDominante: m.eixo || '' });
   if (equipamento) {
     const e = equipamento.data;
@@ -365,7 +366,9 @@ export function vdvrParaJornada(vdvr, T, Tlaudo) { return num(vdvr) * Math.pow(n
 // normalizado para a jornada do laudo de origem: A(T) = aren·√(T/Tlaudo).
 export function vibracaoDoParadigma(pv, T) {
   const d = pv?.data || pv || {};
-  const tLaudo = num(d.jornadaVibracaoLaudo) || num(d.jornadaLaudo) || 8;
+  // jornada em horas ("8h48" = 8,8 h; "08:48" também), nunca os dígitos juntos
+  const hj = (x) => { const h = horasDia(x); return isFinite(h) && h > 0 && h <= 24 ? h : NaN; };
+  const tLaudo = hj(d.jornadaVibracaoLaudo) || hj(d.jornadaLaudo) || 8;
   const temArep = String(d.arep || '').trim() !== '';
   const base = temArep ? num(d.arep) : num(d.arenLaudo);
   if (!isFinite(T)) return { aren: NaN, vdv: NaN, base, temArep, tLaudo };
@@ -379,7 +382,8 @@ export function dataBRparaDate(br) {
 }
 export function certificadoVencido(dataCert, dataMedicao, meses = REGRA_CERT_MESES_PADRAO) {
   const c = dataBRparaDate(dataCert), m = dataBRparaDate(dataMedicao);
-  if (!c || !m) return false;
+  // sem data legível do certificado ou da medição, ou certificado posterior à medição: não se cita (só o instrumento)
+  if (!c || !m || c > m) return true;
   const lim = new Date(c); lim.setMonth(lim.getMonth() + Number(meses || 24));
   return m > lim;
 }
@@ -533,3 +537,32 @@ export function fichaPesquisa(r, familiaSugerida = '') {
   ].filter(([, t]) => String(t).trim());
 }
 export const fichaPesquisaTexto = (r, fam) => fichaPesquisa(r, fam).map(([k, t]) => `${k}: ${t}`).join('; ');
+
+
+// Conferência dos dados de um paradigma (o que o laudo precisa e o que não fecha): lista de avisos
+export function validarParadigma(d = {}, meses = REGRA_CERT_MESES_PADRAO) {
+  const out = [];
+  const n = (x) => Number(String(x ?? '').replace(',', '.'));
+  const lavg = n(d.lavg), t = horasDia(d.jornadaLaudo), nen = n(d.nenLaudo);
+  if (String(d.lavg ?? '').trim()) {
+    if (!String(d.jornadaLaudo ?? '').trim()) out.push('falta a jornada do laudo de origem (para o NEN com q = 5)');
+    else if (!isFinite(t) || t <= 0 || t > 24) out.push(`jornada do laudo ilegível ("${d.jornadaLaudo}"): use horas, ex.: 8 ou 8,8`);
+    else if (String(d.nenLaudo ?? '').trim() && isFinite(nen) && isFinite(lavg)) {
+      const calc = lavg + 16.61 * Math.log10(t / 8);
+      if (Math.abs(calc - nen) > 0.3) out.push(`NEN no laudo (${String(d.nenLaudo).replace('.', ',')}) não bate com o Lavg e a jornada: com q = 5 dá ${calc.toFixed(1).replace('.', ',')} – confira se o valor é de q = 3`);
+    }
+  }
+  if (!String(d.ano ?? '').trim()) out.push('falta o ano do veículo ou da máquina');
+  if (!String(d.familia ?? '').trim() && !String(d.categoriaMaquina ?? '').trim()) out.push('falta a família');
+  const med = String(d.dataMedicao ?? '').trim();
+  if (!med) out.push('falta a data da medição');
+  else if (!dataBRparaDate(med)) out.push(`data da medição ilegível ("${med}"): use dd/mm/aaaa`);
+  for (const [cert, data, rot] of [[d.ruidoCert, d.ruidoCertData, 'dosímetro'], [d.vibCert, d.vibCertData, 'medidor de vibração']]) {
+    if (!String(cert ?? '').trim() && !String(data ?? '').trim()) continue;
+    const c = dataBRparaDate(data), m = dataBRparaDate(med);
+    if (!c) out.push(`certificado do ${rot} sem data legível – o laudo cita só o instrumento`);
+    else if (m && c > m) out.push(`certificado do ${rot} posterior à medição – o laudo cita só o instrumento`);
+    else if (m && certificadoVencido(data, med, meses)) out.push(`certificado do ${rot} com mais de ${meses} meses na data da medição – o laudo cita só o instrumento`);
+  }
+  return out;
+}

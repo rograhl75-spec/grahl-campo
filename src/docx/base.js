@@ -127,7 +127,10 @@ export async function carregar(caseId) {
   const [quesitos, periodos, documentos, epis, postos, medicoes, fotos, agentes, produtos] = await Promise.all(kinds.map((k) => caseChildren(caseId, k)));
   const equipamentos = (await db.records.where('kind').equals('equip').toArray()).filter((e) => !e.deleted)
     .sort((a, b) => (a.data.ordem || 0) - (b.data.ordem || 0));
-  const paradigmas = new Map((await db.records.where('kind').equals('paradigma').toArray()).filter((r) => !r.deleted).map((r) => [r.data.codigo, r]));
+  // código do paradigma sem diferença de maiúsculas e espaços ("m07 " = "M07")
+  const normCod = (k) => String(k ?? '').trim().toUpperCase();
+  class MapaCodigos extends Map { get(k) { return super.get(normCod(k)); } has(k) { return super.has(normCod(k)); } }
+  const paradigmas = new MapaCodigos((await db.records.where('kind').equals('paradigma').toArray()).filter((r) => !r.deleted && String(r.data.codigo || '').trim()).map((r) => [normCod(r.data.codigo), r]));
   const quimicos = (await db.records.where('kind').equals('quimico').toArray()).filter((r) => !r.deleted);
   const cfgPar = await db.records.get('cfg-paradigmas');
   const perfilRec = await db.records.get(PERFIL_ID);
@@ -1180,8 +1183,9 @@ export function paradigmasUsados(dados) {
 // ter vindo do Leq, q = 3); sem esses dois dados, o valor cadastrado
 export function nenFicha(x = {}) {
   const lavg = Number(String(x.lavg ?? '').replace(',', '.')), t = Number(String(x.jornadaLaudo ?? '').replace(',', '.'));
-  const nen = String(x.lavg ?? '').trim() && t > 0 && isFinite(lavg) ? lavg + 16.61 * Math.log10(t / 8) : Number(String(x.nenLaudo ?? '').replace(',', '.'));
-  return String(x.nenLaudo ?? x.lavg ?? '').trim() && isFinite(nen) && nen > 0 ? fmt(nen, 1) : '';
+  // só o NEN calculado com q = 5 (Lavg e jornada do laudo de origem); o valor digitado pode ser de q = 3
+  if (!String(x.lavg ?? '').trim() || !(t > 0) || !isFinite(lavg)) return '';
+  return fmt(lavg + 16.61 * Math.log10(t / 8), 1);
 }
 
 export function fichaParadigma(d, p, dados) {
@@ -1191,7 +1195,8 @@ export function fichaParadigma(d, p, dados) {
   const ano = /^\d{4}/.test(String(x.ano || '')) ? String(x.ano).trim() : '';
   const epoca = n(x.epocaFabricacao);
   const ruido = [num(x.lavg) && `Lavg de ${num(x.lavg)} dB(A) (dosimetria com q = 5)`, num(x.leq) && `Leq de ${num(x.leq)} dB(A) (q = 3)`,
-    nenFicha(x) && `NEN de ${nenFicha(x)} dB(A) (q = 5)${num(x.jornadaLaudo, 0) ? ` para a jornada de ${num(x.jornadaLaudo, 0)} h do laudo de origem` : ''}`,
+    nenFicha(x) ? `NEN de ${nenFicha(x)} dB(A) (q = 5) para a jornada de ${String(x.jornadaLaudo).trim()} h do laudo de origem`
+      : num(x.nenLaudo, 1) && `NEN de ${num(x.nenLaudo, 1)} dB(A) no laudo de origem [[conferir: informe o Lavg e a jornada do laudo no paradigma para o cálculo com q = 5]]`,
     num(x.duracaoRuidoMin, 1) && `amostra de ${num(x.duracaoRuidoMin, 1)} min`].filter(Boolean);
   const vci = [num(x.arep) && `aceleração (arep) de ${num(x.arep)} m/s²`, num(x.arenLaudo) && `aren de ${num(x.arenLaudo)} m/s²`, num(x.vdvrLaudo) && `VDVR de ${num(x.vdvrLaudo)} m/s^1,75`,
     n(x.eixoDominante) && `eixo dominante ${n(x.eixoDominante)}`, n(x.tempoVibracao) && `amostra de ${n(x.tempoVibracao)}`].filter(Boolean);

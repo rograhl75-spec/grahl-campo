@@ -127,7 +127,8 @@ const REGRAS_EXTRACAO = `REGRAS DE EXTRAÇÃO
 8. FOTOS: use o nome do arquivo e o conteúdo da imagem para a legenda. Em "identificacao", só o que estiver legível na foto (plaqueta, rótulo, display, CA); leitura de display de equipamento serve apenas para conferência com o relatório do equipamento, nunca como resultado de medição.
 9. ${REGRAS_FDS.replace(/\n- /g, '\n   - ')}
 10. DESPACHO DE NOMEAÇÃO (perito do juízo): preencha "despacho" com o que o despacho/decisão fixar – honorários (valor, item, forma de pagamento, adiantamento, quem deposita, limite da tabela para recursos públicos), os números dos itens (depósito, aceite, alvará, data da perícia, vistoria e partes, ofício à empresa, prazo do laudo), a antecedência para informar a data e o prazo do laudo em dias. Use o número do item como está no despacho (ex.: "7, b"). Datas-limite (prazoLaudo, prazoManifestacao, prazoEsclarecimentos) só se estiverem expressas nos autos (AAAA-MM-DD). Em "processo.classe", a classe da ação na capa (ex.: Procedimento Comum); em "processo.juizoDeprecante", só em carta precatória.
-11. VÍNCULOS OBJETO DA PERÍCIA: se o despacho ou a decisão que determinou a perícia delimitar empresas ou períodos, "periodos" traz SOMENTE esses. Os vínculos pedidos na inicial e não incluídos no despacho NÃO entram em "periodos": registre-os em "sintese.preliminares" (empresa, período e "não está no despacho do evento X"). Sem delimitação no despacho, liste os períodos pedidos na inicial.`;
+11. VÍNCULOS OBJETO DA PERÍCIA: se o despacho ou a decisão que determinou a perícia delimitar empresas ou períodos, "periodos" traz SOMENTE esses. Os vínculos pedidos na inicial e não incluídos no despacho NÃO entram em "periodos": registre-os em "sintese.preliminares" (empresa, período e "não está no despacho do evento X"). Sem delimitação no despacho, liste os períodos pedidos na inicial.
+12. PRAZOS EM ABERTO: em "prazos", liste cada intimação ou determinação dirigida a mim (perito ou assistente) que ainda não foi cumprida nos autos – o que fazer, o mov./evento, a data da leitura ou da intimação (no eproc/Projudi/PJe, a data da leitura ou da ciência) e o número de dias do prazo, dizendo se são dias úteis (regra do CPC) ou corridos. Não calcule o vencimento: o app calcula. Prazo já cumprido (há petição minha depois) não entra.`;
 
 const PRODUTO_FDS = FORMATO_PRODUTO.replace(/\s*\n\s*/g, ' ');
 const FORMATO = `FORMATO DA RESPOSTA
@@ -152,6 +153,7 @@ Responda SOMENTE com um bloco JSON válido, sem texto antes ou depois, neste for
   "epis": [{"descricao": "", "ca": "", "dataEntrega": "", "obs": ""}],
   "quesitos": [{"origem": "Juízo | Autor / Reclamante | Réu / Reclamada | INSS | Complementares", "numero": "1", "texto": "", "resposta": "resposta dada no laudo, se já houver"}],
   "andamento": {"fase": "A preparar | Diligência agendada | Diligência realizada | Laudo / parecer em elaboração | Aguardando manifestação / esclarecimentos | Respondendo quesitos suplementares | Concluído", "laudoRefPerito": "ID/mov. do laudo", "laudoData": "", "conclusaoLaudo": "conclusão do laudo por agente e período, com as folhas", "honorariosFixados": "", "honorariosItem": "", "dataDiligencia": "", "horaDiligencia": ""},
+  "prazos": [{"oque": "o que deve ser feito (ex.: manifestar-se sobre os quesitos complementares do autor)", "ref": "mov./evento da intimação ou do despacho", "inicio": "data da leitura ou da intimação (dd/mm/aaaa)", "dias": "número de dias do prazo", "uteis": "Sim | Não"}],
   "diligencia": {"vistoriaData": "", "vistoriaInicio": "HH:MM", "vistoriaFim": "HH:MM", "vistoriaLocal": "empresa onde será / foi a vistoria", "vistoriaProprietario": "nome completo, se pessoa física sem empresa", "vistoriaVeiculo": "", "vistoriaContato": "", "vistoriaEndereco": "", "vistoriaCnpj": "", "vistoriaPresentes": "nome – função – quem representa, um por linha", "vistoriaIntimacao": "evento/mov. e data da intimação das partes sobre a data da diligência", "vistoriaCondicoes": "", "vistoriaNotas": "outras anotações da diligência e a folha do laudo onde está"},
   "postos": [{"nome": "", "descricao": "", "placa": "placa do veículo avaliado, se houver", "veiculoAvaliado": "marca, modelo, ano e fonte (CRLV), se houver", "infoTrabalhador": "", "infoEmpresa": "", "agentes": "", "jornada": "", "epc": "", "epi": "",
     "medicoes": [{"agente": "Ruído | Calor (IBUTG) | Vibração de corpo inteiro (VCI) | Vibração de mãos e braços (VMB) | Agente químico | Outro", "dataMedicao": "", "horaInicio": "", "horaFim": "", "equipamento": "", "relatorio": "",
@@ -373,6 +375,8 @@ export function lerJsonIA(texto) {
   const limparPeriodo = (p) => Object.fromEntries(Object.entries(p).map(([k, val]) => [k, typeof val === 'string' && !['inicio', 'fim', 'cnpj'].includes(k) ? limpar(val) : val]));
   return {
     caso,
+    prazos: lista(obj.prazos).map((x) => ({ oque: s(x.oque), ref: s(x.ref), inicio: dataIso(s(x.inicio)) || '', dias: s(x.dias).replace(/\D.*$/, ''), uteis: !/^n/i.test(s(x.uteis)) }))
+      .filter((x) => x.oque && x.inicio && Number(x.dias) > 0),
     periodos: lista(obj.periodos).map((x) => limparPeriodo({ empresa: s(x.empresa), cnpj: s(x.cnpj), inicio: dataIso(s(x.inicio)) || s(x.inicio), fim: /^(atual|em aberto|ativo)/i.test(s(x.fim)) ? '' : dataIso(s(x.fim)) || s(x.fim), ...(/^(atual|em aberto|ativo)/i.test(s(x.fim)) ? { fimAberto: true } : {}), cargo: s(x.cargo), funcao: s(x.funcao), notas: s(x.notas), setor: s(x.setor), atividades: s(x.atividades), agentes: s(x.agentes), fonte: s(x.fonte), categoriaSegurado: categoriaOk(x.categoriaSegurado), local: s(x.local), cbo: s(x.cbo), profissiografia: s(x.profissiografia), afastamentos: s(x.afastamentos),
       // correção de datas de um vínculo já cadastrado: "corrigir" traz o início e o fim que estão no app
       ...(x.corrigir && typeof x.corrigir === 'object' && s(x.corrigir.inicio) ? { corrigir: { inicio: dataIso(s(x.corrigir.inicio)) || s(x.corrigir.inicio), fim: dataIso(s(x.corrigir.fim)) || s(x.corrigir.fim) } } : {}),
@@ -421,6 +425,13 @@ export async function aplicarIA(caseId, dados, { substituir = false, criarPeriod
   for (const [k, v] of Object.entries(dados.caso)) {
     const atual = String(caso.data[k] || '').trim();
     if (substituir || !atual || (k === 'fase' && atual === 'A preparar')) mudancas[k] = v;
+  }
+  // prazos em aberto achados nos autos: acrescentados à lista do caso, sem repetir (mesmo mov. ou mesmo início e assunto)
+  if ((dados.prazos || []).length) {
+    const atuais = Array.isArray(caso.data.prazos) ? caso.data.prazos : [];
+    const igual = (a, b) => (a.ref && b.ref && a.ref.replace(/\s/g, '').toLowerCase() === b.ref.replace(/\s/g, '').toLowerCase()) || (a.inicio === b.inicio && String(a.oque).slice(0, 25).toLowerCase() === String(b.oque).slice(0, 25).toLowerCase());
+    const novos = dados.prazos.filter((p) => !atuais.some((q) => igual(p, q))).map((p) => ({ ...p, id: `pz-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, origem: 'autos' }));
+    if (novos.length) mudancas.prazos = [...atuais, ...novos];
   }
   if (Object.keys(mudancas).length) await updateFields(caseId, mudancas);
   const cont = { campos: Object.keys(mudancas).length, periodos: 0, documentos: 0, epis: 0, agentesAvaliados: 0, fotos: 0, produtos: 0, quesitos: 0, respostas: 0, postos: 0, medicoes: 0 };
@@ -642,10 +653,14 @@ export async function promptPeticaoLivre(caseId, pedido = '') {
   const objetivo = String(pedido || '').trim()
     ? `O que a petição precisa pedir ou informar (nas minhas palavras): ${String(pedido).trim()}`
     : 'Não descrevi o pedido: localize nos autos ou no despacho anexado a determinação mais recente dirigida a mim (perito/assistente) – intimação, pedido de esclarecimentos, de manifestação, de documentos, de nova data, de complementação – e redija a petição que a atende.';
+  const { prazosDoCaso } = await import('./prazos.js');
+  const abertos = prazosDoCaso(c).filter((p) => !p.feito && p.vence);
+  const hoje = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const txtPrazos = abertos.length ? `\nPRAZOS EM ABERTO NO APP (vencimento calculado em dias úteis): ${abertos.map((p) => `${p.oque || 'prazo'}${p.ref ? ` (${p.ref})` : ''} – leitura ${p.inicio ? p.inicio.split('-').reverse().join('/') : '?'}, ${p.dias} dia(s) ${p.uteis === false ? 'corridos' : 'úteis'}, vence ${p.vence.split('-').reverse().join('/')}${p.vence < hoje ? ' – JÁ VENCIDO: não afirme que a petição é tempestiva' : ''}`).join('; ')}.\n` : '';
   return `Redija uma PETIÇÃO minha (${perfil.nome || 'signatário'}, ${quem}) dirigida ao Juízo, nos autos do caso abaixo.
 
 ${objetivo}
-
+${txtPrazos}
 REGRAS
 - Se houver despacho ou decisão que motive a petição (anexado ou nos autos), identifique-o logo no primeiro parágrafo (evento, data e página) e atenda exatamente ao que foi determinado, item por item, no prazo indicado.
 - Base factual: somente os dados do caso, os autos e os anexos. O que faltar, marque [[pendência: o que falta]]. Não invente datas, eventos, valores nem jurisprudência.

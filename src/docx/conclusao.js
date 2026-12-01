@@ -102,7 +102,7 @@ function fonteSintese(dados, av) {
   const vib = av.some(({ segs }) => segs.some((s) => s.itens.some((i) => /^VCI/.test(i.t))));
   const quali = (dados.agentes || []).length > 0;
   const partes = ['Elaborado pelo signatário.'];
-  if (ruido) partes.push('Ruído com o fator de duplicação de cada medição (q = 5, salvo indicação de q = 3).');
+  if (ruido) partes.push('Ruído com fator de duplicação q = 5 em todo o período.');
   if (ruido || vib) partes.push(`NEN${vib ? ' e aren' : ''} normalizados para o tempo diário de exposição${/motorista|caminh|ônibus|carreteir/i.test(`${dados.c.funcoes || ''} ${dados.periodos.map((r) => r.data.cargo || '').join(' ')}`) ? ' (condução)' : ''} de cada vínculo, quando informado.`);
   if (quali) partes.push('Constam os agentes que caracterizam em cada período, agrupados pelo código vigente na época; os que não caracterizam ou não constam do rol do período estão no item 5.');
   return partes.join(' ');
@@ -148,8 +148,9 @@ export function avaliarPeriodos(dados) {
         const [crit, lim, cod] = b <= '1997-03-05' ? ['Lavg', 80, '1.1.6'] : b <= '2003-11-18' ? ['Lavg', 90, '2.0.1'] : ['NEN', 85, '2.0.1'];
         const x = crit === 'Lavg' ? val.lavg : val.nen;
         // antes de 19/11/2003 a metodologia é a da NR-15 (q = 5): Leq com q = 3 não serve de Lavg
-        if (crit === 'Lavg' && val.q === 3) {
-          itens.push({ t: `Ruído: medição com q = 3 (NHO-01) – [[período anterior a 19/11/2003 exige o Lavg com q = 5 (NR-15); refaça a leitura do dosímetro com q = 5]]`, cod, sup: false, ruido: true, pendente: true });
+        // critério do signatário: q = 5 em todo o período – medição com q = 3 é refeita com q = 5
+        if (val.q === 3) {
+          itens.push({ t: `Ruído: medição com q = 3 (NHO-01) – [[critério do signatário: q = 5 em todo o período; refaça a leitura do dosímetro com q = 5]]`, cod, sup: false, ruido: true, pendente: true });
         } else if (!isFinite(x) && val.semT) {
           itens.push({ t: 'Ruído: [[informe o tempo diário de condução do vínculo para calcular o NEN do paradigma]]', cod, sup: false, ruido: true, pendente: true });
         } else if (isFinite(x)) {

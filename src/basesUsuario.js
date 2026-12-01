@@ -9,6 +9,7 @@ import { db, createRecord, updateFields, liveQuery } from './db.js';
 import { PROFISSOES } from './data/profissoes.js';
 import { proximoCodigo } from './paradigmas.js';
 import { resumoMedicao } from './medicoes.js';
+import { horasDia } from './calc.js';
 
 const v = (x) => (x === undefined || x === null ? '' : String(x).trim());
 const br = (iso) => v(iso).split('-').reverse().join('/');
@@ -46,7 +47,7 @@ export function veiculoParaParadigma(caso, posto, medicoes, equipamentos = []) {
   };
   if (ruido) {
     const r = ruido.data, e = eq(ruido);
-    Object.assign(d, { lavg: v(r.lavg), nenLaudo: v(r.nen), jornadaLaudo: v(r.jornada).replace(/:00(:00)?$/, '').replace(':', ','), duracaoRuidoMin: v(r.tempoAmostragem) });
+    Object.assign(d, { lavg: v(r.lavg), nenLaudo: v(r.nen), jornadaLaudo: isFinite(horasDia(r.jornada)) ? String(Math.round(horasDia(r.jornada) * 100) / 100).replace('.', ',') : '', duracaoRuidoMin: v(r.tempoAmostragem) });
     if (e) Object.assign(d, { ruidoEquip: equipTexto(e), ruidoSerie: v(e.data.serie), ruidoCert: v(e.data.certificado), ruidoCertData: br(e.data.dataCalibracao) });
   }
   if (vci) {
@@ -109,7 +110,7 @@ export function profissaoDoRegistro(r) {
   const d = r.data || r;
   const chaves = (Array.isArray(d.palavrasChave) ? d.palavrasChave : String(d.palavrasChave || d.nome || '').split(/[,;|]/)).map((x) => x.trim()).filter(Boolean);
   return {
-    id: r.id || d.id || d.nome, nome: v(d.nome), re: new RegExp(chaves.map(escRe).join('|') || '$^', 'i'), cbo: v(d.cbo), cboNome: v(d.cboNome),
+    id: r.id || d.id || d.nome, nome: v(d.nome), re: new RegExp(chaves.map((w) => escRe(w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/(?<=\w{4})(o|a|os|as)$/i, ''))).join('|') || '$^', 'i'), cbo: v(d.cbo), cboNome: v(d.cboNome),
     profissiografia: v(d.profissiografia), epi: v(d.epi), roteiro: lista(d.roteiro), documentos: lista(d.documentos),
     agentes: Array.isArray(d.agentes) ? d.agentes : [], usuario: true,
   };

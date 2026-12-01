@@ -630,7 +630,7 @@ export async function ltcatPpp(caseId) {
 
   d.h1('5', 'Avaliação dos agentes e das condições especiais');
   d.h2('5.1', 'Critérios gerais');
-  d.texto('As avaliações seguem as NHO da FUNDACENTRO e os limites de tolerância do Anexo IV do RPS ou, na falta destes, da NR-15 (art. 288 da IN 128/2022), com as normas vigentes na data da avaliação (art. 289). A caracterização considera a exposição acima dos limites de tolerância, por critério quantitativo ou qualitativo (art. 287). As atividades do Anexo IV do RPS são exaustivas, ressalvadas as relacionadas exclusivamente a agentes químicos, que são exemplificativas, observada a relação obrigatória com os agentes do Anexo IV (nota explicativa do Anexo IV).');
+  d.texto('As avaliações seguem as NHO da FUNDACENTRO e os limites de tolerância do Anexo IV do RPS ou, na falta destes, da NR-15 (art. 288 da IN 128/2022), com as normas vigentes na data da avaliação (art. 289). A caracterização considera a exposição acima dos limites de tolerância, por critério quantitativo ou qualitativo (art. 287). O rol de agentes do Anexo IV do RPS é exaustivo; as atividades listadas em cada código são exemplificativas (nota explicativa do Anexo IV).');
   d.h2('5.2', 'Medidas de controle');
   d.texto('Considera-se adotado o EPC que elimina ou neutraliza a nocividade, desde que asseguradas as condições de funcionamento ao longo do tempo, conforme especificação técnica do fabricante e plano de manutenção, devidamente registradas pela empresa (art. 290 da IN 128/2022). O EPI só é considerado em demonstrações ambientais a partir de 03/12/1998, quando elimina ou neutraliza a nocividade, observa a NR-6, consta do PPP e atende, cumulativamente, aos requisitos do art. 291 da IN 128/2022.');
   if (dados.epis.length) quadroEpis(d, dados.epis);
@@ -1210,7 +1210,7 @@ export async function peticaoMajoracao(caseId) {
   sec('Dos honorários fixados');
   const tabCJF = /delegada|Juizado Especial Federal/i.test(c.justica || '') ? 'Tabela V' : 'Tabela II';
   const vezesFix = isFinite(fixados) && isFinite(tabela) && tabela > 0 ? Math.round(fixados / tabela) : 1;
-  d.texto(`No ${v(c.honorariosItem) || '[[item]]'} do referido despacho, os honorários periciais foram fixados em ${isFinite(fixados) ? moeda(fixados) : '[[valor]]'}, ${vezesFix > 1 ? `correspondentes a ${vezesFix === 2 ? 'duas' : vezesFix} vezes o valor máximo` : 'valor máximo'} ${cjf ? `previsto na ${tabCJF} do Anexo Único da Resolução nº 305/2014 do Conselho da Justiça Federal, na redação da Resolução CJF nº 937, de 22/01/2025` : 'previsto na tabela aplicável [[norma do tribunal]]'}.`);
+  d.texto(`No ${v(c.honorariosItem) || '[[item]]'} do referido despacho, os honorários periciais foram fixados em ${isFinite(fixados) ? moeda(fixados) : '[[valor]]'}, ${!isFinite(tabela) ? '[[confira no despacho a relação com o valor máximo da tabela]]' : vezesFix > 1 ? `correspondentes a ${vezesFix === 2 ? 'duas' : vezesFix} vezes o valor máximo` : 'valor máximo'} ${cjf ? `previsto na ${tabCJF} do Anexo Único da Resolução nº 305/2014 do Conselho da Justiça Federal, na redação da Resolução CJF nº 937, de 22/01/2025` : 'previsto na tabela aplicável [[norma do tribunal]]'}.`);
 
   const fora = c.foraDomicilio === 'Sim';
   if (fora) {

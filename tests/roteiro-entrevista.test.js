@@ -24,3 +24,16 @@ describe('roteiro de perguntas da entrevista', () => {
     expect(r.map((x) => x.texto)).toEqual(['Ao segurado: plantões?']);
   });
 });
+
+describe('perguntas específicas pelo Claude', () => {
+  it('a instrução leva o roteiro fixo para não repetir, e a resposta vira itens por vínculo', async () => {
+    const { promptPerguntasClaude, lerPerguntasClaude } = await import('../src/roteiroEntrevista.js');
+    const pers = [{ id: 'a', data: { empresa: 'Farmácia X', inicio: '2002-03-01', fim: '2019-11-25', cargo: 'Farmacêutico' } }];
+    const p = promptPerguntasClaude({ c: { autorNome: 'Fulano' }, periodos: pers, texto: 'DADOS' });
+    expect(p).toContain('ROTEIRO FIXO (não repetir)');
+    expect(p).toContain('Manuseava agulhas');
+    expect(p).toContain('DADOS');
+    const r = lerPerguntasClaude({ vinculos: [{ vinculo: 'V1 – Farmácia X', perguntas: [{ pergunta: 'O livro registrava tudo?', motivo: 'livro × relato' }] }], gerais: [{ pergunta: 'Tem a certidão histórica do CRF?', motivo: '' }] });
+    expect(r.itens.map((x) => [x.v, x.texto])).toEqual([['', 'Tem a certidão histórica do CRF?'], ['V1', 'O livro registrava tudo?']]);
+  });
+});

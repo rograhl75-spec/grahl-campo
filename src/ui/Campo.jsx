@@ -1,4 +1,4 @@
-import { BotaoClaudeDireto, ModoManual } from './ClaudeDireto.jsx';
+import { BotaoClaudeDireto, ModoManual, anexosDosAutos } from './ClaudeDireto.jsx';
 import { ehVinculoMotorista } from '../docx/penosidade.js';
 import { CAMPOS_PERIODO } from '../schema.js';
 import { horasDia } from '../calc.js';
@@ -34,7 +34,7 @@ import { BotoesFoto, Miniaturas, Fotos } from './Fotos.jsx';
 import { Icone } from './Icone.jsx';
 import { FaltaColetar, lerRoteiro } from './FaltaColetar.jsx';
 import { roteiroEmTexto } from '../roteiroCampo.js';
-import { roteiroDaEntrevista, perguntasDaRevisao } from '../roteiroEntrevista.js';
+import { roteiroDaEntrevista, perguntasDaRevisao, promptPerguntasClaude, lerPerguntasClaude } from '../roteiroEntrevista.js';
 import { similaresDoCaso, vincularSimilar, desvincularSimilar } from '../postosBase.js';
 import { pedirRevisao, retomarRevisaoPendente, itensDaRevisao, marcarItemRevisao } from '../revisaoCampo.js';
 import { temClaude, perguntarClaude } from '../claudeApi.js';
@@ -1062,8 +1062,21 @@ export function RoteiroPerguntas({ rec, janela = false }) {
   const grupos = roteiroDaEntrevista(c, ps);
   const daRevisao = perguntasDaRevisao(c.revisaoCampo, itensDaRevisao);
   const daProfissao = (roteiro?.itens || []).filter((x) => /^Roteiro – /.test(x.grupo) && !/^Roteiro – (V\d|Motorista)/.test(x.grupo));
-  const total = grupos.reduce((n, g) => n + g.itens.length, 0) + daProfissao.length;
-  const feitos = grupos.reduce((n, g) => n + g.itens.filter((x) => marcas[x.id]).length, 0) + daProfissao.filter((x) => x.feito).length;
+  const perguntasCl = (c.perguntasClaude && Array.isArray(c.perguntasClaude.itens)) ? c.perguntasClaude.itens : [];
+  const total = grupos.reduce((n, g) => n + g.itens.length, 0) + daProfissao.length + perguntasCl.length;
+  const feitos = grupos.reduce((n, g) => n + g.itens.filter((x) => marcas[x.id]).length, 0) + daProfissao.filter((x) => x.feito).length + perguntasCl.filter((x) => marcas[x.id]).length;
+  const preparar = async () => {
+    const { textoDoCaso, criteriosPara } = await import('../aiimport.js');
+    const { c: cc, texto } = await textoDoCaso(rec.id);
+    const perfil = ((await db.records.get('perfil')) || {}).data || {};
+    return promptPerguntasClaude({ c: cc, periodos: ps, texto, criterios: criteriosPara(cc, '', perfil) });
+  };
+  const guardar = async (t) => {
+    const { extrairJson } = await import('../basesUsuario.js');
+    const r = lerPerguntasClaude(extrairJson(t));
+    await updateFields(rec.id, { perguntasClaude: r }); avisarAlteracao();
+    return `${r.itens.length} pergunta(s) específica(s) do caso acrescentada(s) ao roteiro (marcadas com ✨).`;
+  };
   if (!grupos.length && !daRevisao.length) return <p class="dica">Cadastre os vínculos (empresa e datas, da CTPS/CNIS) para o app montar o roteiro de perguntas.</p>;
   const item = (id, texto, feito, onChange) => (
     <label class={`falta-item ${feito ? 'feito' : ''}`} key={id}>
@@ -1074,12 +1087,23 @@ export function RoteiroPerguntas({ rec, janela = false }) {
       <div class="linha-botoes entre"><p class="falta-grupo-tit"><b>Roteiro de perguntas</b> <span class="contador">{feitos}/{total}</span></p>
         {!janela && <button type="button" class="mini sec" title="Abre só o roteiro numa janela estreita, para deixar ao lado do Meet ou do WhatsApp Web"
           onClick={() => window.open(`${location.pathname}#/roteiro/${encodeURIComponent(rec.id)}`, 'roteiro-entrevista', 'popup,width=480,height=900')}>🗗 Abrir em janela separada</button>}</div>
+      {!janela && <details class="preparar-claude" open={!perguntasCl.length}>
+        <summary><small><b>✨ Preparar perguntas específicas com o Claude</b>{c.perguntasClaude?.em ? ` · preparadas em ${new Date(c.perguntasClaude.em).toLocaleDateString('pt-BR')}` : ''}</small></summary>
+        <small class="dica">O Claude lê os documentos do caso e sugere perguntas que só este caso pede (lacunas, divergências entre CTPS, CNIS, PPP e relato, agentes alegados), sem repetir o roteiro fixo. Faça antes da entrevista; custa alguns centavos (mais se os autos forem grandes – o app avisa antes).</small>
+        <BotaoClaudeDireto rotulo={perguntasCl.length ? 'Preparar de novo (substitui as ✨)' : 'Preparar perguntas com o Claude'} sec instrucao={preparar} anexos={() => anexosDosAutos(rec.id)} maxTokens={8000} onResposta={guardar} />
+      </details>}
       <small class="dica">Montado pelos vínculos, pela atividade e pela época de cada um (sem custo). Marque o que for respondido; as respostas vão nas anotações ou na transcrição.</small>
       {daRevisao.length > 0 && <details class="grupo-perguntas" open>
         <summary><b>Pendentes da última revisão do Claude</b> <span class="contador">{daRevisao.length}</span></summary>
         {daRevisao.map((x) => item(`rev-${x.i}`, x.texto.replace(/^Ao segurado:\s*/i, ''), false, (val) => marcarItemRevisao(rec.id, x.i, val)))}
       </details>}
+      {(perguntasCl.filter((x) => !x.v).length > 0) && <details class="grupo-perguntas" open>
+        <summary><b>✨ Perguntas do Claude – gerais do caso</b> <span class="contador">{perguntasCl.filter((x) => !x.v && marcas[x.id]).length}/{perguntasCl.filter((x) => !x.v).length}</span></summary>
+        {perguntasCl.filter((x) => !x.v).map((x) => item(x.id, <>{x.texto}{x.motivo ? <small class="dica"> – {x.motivo}</small> : null}</>, !!marcas[x.id], (val) => marcar(x.id, val)))}
+      </details>}
       {grupos.map((g, gi) => {
+        const doCl = perguntasCl.filter((x) => x.v === `V${gi + 1}`);
+        g = { ...g, itens: [...doCl.map((x) => ({ id: x.id, texto: <>✨ {x.texto}{x.motivo ? <small class="dica"> – {x.motivo}</small> : null}</> })), ...g.itens] };
         const ok = g.itens.filter((x) => marcas[x.id]).length;
         return (
           <details class="grupo-perguntas" open={ok < g.itens.length && gi === grupos.findIndex((h) => h.itens.some((x) => !marcas[x.id]))} key={g.grupo}>

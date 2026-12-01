@@ -34,6 +34,7 @@ import { BotoesFoto, Miniaturas, Fotos } from './Fotos.jsx';
 import { Icone } from './Icone.jsx';
 import { FaltaColetar, lerRoteiro } from './FaltaColetar.jsx';
 import { roteiroEmTexto } from '../roteiroCampo.js';
+import { roteiroDaEntrevista, perguntasDaRevisao } from '../roteiroEntrevista.js';
 import { similaresDoCaso, vincularSimilar, desvincularSimilar } from '../postosBase.js';
 import { pedirRevisao, retomarRevisaoPendente, itensDaRevisao, marcarItemRevisao } from '../revisaoCampo.js';
 import { temClaude, perguntarClaude } from '../claudeApi.js';
@@ -141,6 +142,7 @@ export function Campo({ rec }) {
           {online && <EntrevistaOnline rec={rec} iniciar={iniciar} />}
           {!online && extra && <BotaoModoOnline rec={rec} />}
           <EntrevistaVinculos rec={rec} />
+          {!online && <section class="bloco largo"><RoteiroPerguntas rec={rec} /></section>}
           <EmpresaSimilar rec={rec} />
           <Diligencia rec={rec} iniciar={iniciar} pegarGps={pegarGps} gpsMsg={gpsMsg} soEntrevista />
           {!online && <AnotacoesDiligencia rec={rec} />}
@@ -992,13 +994,6 @@ function EntrevistaOnline({ rec, iniciar }) {
     const t = setInterval(() => setSeg((Date.now() - grav.inicio) / 1000), 1000);
     return () => clearInterval(t);
   }, [gravando, grav.inicio]);
-  const roteiro = useLive(() => lerRoteiro(rec.id), [rec.id], null);
-  const perguntas = (roteiro?.itens || []).filter((x) => /^Roteiro|^Vínculos|^Agentes|^Documentos/.test(x.grupo));
-  const marcar = async (id, val) => {
-    const atual = c.roteiroCampo && typeof c.roteiroCampo === 'object' ? c.roteiroCampo : {};
-    const novo = { ...atual }; if (val) novo[id] = true; else delete novo[id];
-    await updateFields(rec.id, { roteiroCampo: novo }); avisarAlteracao();
-  };
   const link = String(c.entrevistaLink || '').trim();
   const abrir = () => { const u = /^https?:/i.test(link) ? link : /^\+?[\d\s()-]{8,}$/.test(link) ? `https://wa.me/${link.replace(/\D/g, '')}` : `https://${link}`; window.open(u, '_blank', 'noopener'); };
   const comecar = async () => { if (!c.vistoriaData) await iniciar(1, { remoto: true }); };
@@ -1035,7 +1030,7 @@ function EntrevistaOnline({ rec, iniciar }) {
           <small class="dica">No Meet: Atividades → ligue "Tomar notas com o Gemini" e a Transcrição. Avise o segurado de que a conversa será transcrita.</small>
           <div class="linha-botoes"><button type="button" class="mini sec" onClick={pedirDocs}>📄 Pedir documentos ao segurado (WhatsApp)</button></div>
         </li>
-        <li><b>Durante:</b> faça as perguntas abaixo e marque o que for respondido.{temClaude() ? ' Antes de desligar, toque em "🔎 O que falta? (Claude)", na faixa do topo.' : ''}
+        <li><b>Durante:</b> faça as perguntas do roteiro abaixo, vínculo por vínculo, e marque o que for respondido.{temClaude() ? ' Antes de desligar, toque em "🔎 O que falta? (Claude)", na faixa do topo.' : ''}
           {!podeGravarChamada() && <small class="dica"> {motivoSemGravarChamada()}</small>}
           {podeGravarChamada() && (
             <div class="linha-botoes">
@@ -1047,21 +1042,55 @@ function EntrevistaOnline({ rec, iniciar }) {
           <GravacoesDoCaso rec={rec} />
         </li>
       </ol>
-      {perguntas.length > 0 && (
-        <div class="perguntas-online">
-          <p class="falta-grupo-tit"><b>Perguntas e o que confirmar</b> <span class="contador">{perguntas.filter((x) => x.feito).length}/{perguntas.length}</span></p>
-          {perguntas.map((x, i) => (
-            <>{(i === 0 || perguntas[i - 1].grupo !== x.grupo) && <p class="falta-grupo-tit" key={`g-${x.id}`}><small><b>{x.grupo.replace(/^Roteiro – /, '')}</b></small></p>}
-            <label class={`falta-item ${x.feito ? 'feito' : ''}`} key={x.id}>
-              <input type="checkbox" checked={x.feito} disabled={x.auto && x.feito && !x.dispensado} onChange={(e) => marcar(x.id, e.currentTarget.checked)} />
-              <span>{x.texto}</span>
-            </label></>
-          ))}
-        </div>
-      )}
+      <RoteiroPerguntas rec={rec} />
       <p><b>Depois:</b> traga as anotações do Gemini para o app.</p>
       <AnotacoesDiligencia rec={rec} meet />
     </section>
+  );
+}
+
+// Roteiro de perguntas da entrevista: por vínculo (atividade e época), da profissão e as abertas da última revisão
+function RoteiroPerguntas({ rec }) {
+  const c = rec.data;
+  const ps = useLive(async () => (await db.records.where('[caseId+kind]').equals([rec.id, 'periodo']).toArray()).filter((r) => !r.deleted), [rec.id], []);
+  const roteiro = useLive(() => lerRoteiro(rec.id), [rec.id], null);
+  const marcas = c.roteiroCampo && typeof c.roteiroCampo === 'object' ? c.roteiroCampo : {};
+  const marcar = async (id, val) => {
+    const novo = { ...marcas }; if (val) novo[id] = true; else delete novo[id];
+    await updateFields(rec.id, { roteiroCampo: novo }); avisarAlteracao();
+  };
+  const grupos = roteiroDaEntrevista(c, ps);
+  const daRevisao = perguntasDaRevisao(c.revisaoCampo, itensDaRevisao);
+  const daProfissao = (roteiro?.itens || []).filter((x) => /^Roteiro – /.test(x.grupo) && !/^Roteiro – (V\d|Motorista)/.test(x.grupo));
+  const total = grupos.reduce((n, g) => n + g.itens.length, 0) + daProfissao.length;
+  const feitos = grupos.reduce((n, g) => n + g.itens.filter((x) => marcas[x.id]).length, 0) + daProfissao.filter((x) => x.feito).length;
+  if (!grupos.length && !daRevisao.length) return <p class="dica">Cadastre os vínculos (empresa e datas, da CTPS/CNIS) para o app montar o roteiro de perguntas.</p>;
+  const item = (id, texto, feito, onChange) => (
+    <label class={`falta-item ${feito ? 'feito' : ''}`} key={id}>
+      <input type="checkbox" checked={feito} onChange={(e) => onChange(e.currentTarget.checked)} /><span>{texto}</span>
+    </label>);
+  return (
+    <div class="perguntas-online">
+      <p class="falta-grupo-tit"><b>Roteiro de perguntas</b> <span class="contador">{feitos}/{total}</span></p>
+      <small class="dica">Montado pelos vínculos, pela atividade e pela época de cada um (sem custo). Marque o que for respondido; as respostas vão nas anotações ou na transcrição.</small>
+      {daRevisao.length > 0 && <details class="grupo-perguntas" open>
+        <summary><b>Pendentes da última revisão do Claude</b> <span class="contador">{daRevisao.length}</span></summary>
+        {daRevisao.map((x) => item(`rev-${x.i}`, x.texto.replace(/^Ao segurado:\s*/i, ''), false, (val) => marcarItemRevisao(rec.id, x.i, val)))}
+      </details>}
+      {grupos.map((g, gi) => {
+        const ok = g.itens.filter((x) => marcas[x.id]).length;
+        return (
+          <details class="grupo-perguntas" open={ok < g.itens.length && gi === grupos.findIndex((h) => h.itens.some((x) => !marcas[x.id]))} key={g.grupo}>
+            <summary><b>{g.grupo}</b> <span class="contador">{ok}/{g.itens.length}</span>{g.tipos.length ? <small class="dica"> · {g.tipos.join(', ')}</small> : null}</summary>
+            {g.itens.map((x) => item(x.id, x.texto, !!marcas[x.id], (val) => marcar(x.id, val)))}
+          </details>
+        );
+      })}
+      {daProfissao.length > 0 && <details class="grupo-perguntas">
+        <summary><b>{daProfissao[0].grupo.replace(/^Roteiro – /, 'Profissão: ')}</b> <span class="contador">{daProfissao.filter((x) => x.feito).length}/{daProfissao.length}</span></summary>
+        {daProfissao.map((x) => item(x.id, x.texto, x.feito, (val) => marcar(x.id, val)))}
+      </details>}
+    </div>
   );
 }
 

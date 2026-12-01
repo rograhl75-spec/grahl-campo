@@ -64,3 +64,16 @@ describe('honorários das perícias judiciais', () => {
   });
 });
 
+
+describe('etapa do honorário', () => {
+  it('AJG: laudo entregue há mais de 30 dias sem requisição pede o pagamento; trabalhista espera o trânsito', async () => {
+    const { etapaHonorario } = await import('../src/honorarios.js');
+    const prev = { tipoAtuacao: 'Judicial', papel: 'Perito do Juízo', justica: 'Justiça Federal', materia: 'Previdenciária', laudoData: '2026-09-01' };
+    expect(etapaHonorario(prev, {}, '2026-12-01').acao).toBe('pedir');
+    expect(etapaHonorario({ ...prev, honRequisicaoEm: '2026-11-20' }, {}, '2026-12-01').acao).toBe('');
+    const trab = { tipoAtuacao: 'Judicial', papel: 'Perito do Juízo', justica: 'Justiça do Trabalho', materia: 'Trabalhista', laudoData: '2026-09-01' };
+    expect(etapaHonorario(trab, {}, '2026-12-01').acao).toBe('');
+    expect(etapaHonorario({ ...trab, honTransitoEm: '2026-11-01' }, {}, '2026-12-01').acao).toBe('pedir');
+    expect(etapaHonorario(prev, { fixado: 724, recebido: 724 }, '2026-12-01').etapa).toBe('Recebido');
+  });
+});

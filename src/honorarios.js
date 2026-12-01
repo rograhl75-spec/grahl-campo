@@ -42,6 +42,38 @@ function adiantamentoPrevisto(d, fixado) {
   return isFinite(fixado) ? fixado * 0.5 : NaN;
 }
 
+// Etapa do honorário até o pagamento e o alerta do que falta pedir.
+// Previdenciário na Justiça Federal / competência delegada (AJG, Res. CJF 305/2014): a requisição é pedida depois do
+// laudo e dos esclarecimentos (prazo de manifestação das partes), sem esperar a sentença. Demais casos: ao final,
+// depois do trânsito em julgado (pela parte sucumbente ou alvará do depósito).
+const diasDesde = (iso, hoje) => (iso ? Math.round((new Date(`${hoje}T12:00:00`) - new Date(`${String(iso).slice(0, 10)}T12:00:00`)) / 86400000) : null);
+export function etapaHonorario(d, { fixado = NaN, recebido = 0, situacao = '' } = {}, hoje = hojeLocal()) {
+  const br = (iso) => (iso ? dataBR(iso) : '');
+  const quitado = situacao === 'Quitado' || (isFinite(fixado) && recebido >= fixado - 1);
+  if (situacao === 'Sem honorários / dispensado') return { etapa: 'Sem honorários', alerta: '', acao: '' };
+  if (quitado) return { etapa: 'Recebido', alerta: '', acao: '' };
+  const laudo = v(d.laudoData), sent = v(d.honSentencaEm), trans = v(d.honTransitoEm), req = v(d.honRequisicaoEm);
+  const ajg = semAdiantamentoPrev(d);
+  if (req) {
+    const n = diasDesde(req, hoje);
+    return { etapa: `Requisição / alvará expedido em ${br(req)}`, alerta: n > 90 ? `Requisição há ${n} dias sem pagamento registrado: confira no sistema do tribunal.` : '', acao: n > 90 ? 'conferir' : '' };
+  }
+  if (ajg && laudo) {
+    const n = diasDesde(laudo, hoje);
+    return { etapa: `Laudo entregue em ${br(laudo)}`, alerta: n > 30 ? `Honorário devido sem requisição: laudo entregue há ${n} dias (AJG – Res. CJF 305/2014). Peça a requisição do pagamento.` : '', acao: n > 30 ? 'pedir' : '' };
+  }
+  if (trans) {
+    const n = diasDesde(trans, hoje);
+    return { etapa: `Trânsito em julgado em ${br(trans)}`, alerta: n > 15 ? `Honorário devido sem requisição/alvará: trânsito em julgado há ${n} dias. Peça o pagamento.` : '', acao: n > 15 ? 'pedir' : '' };
+  }
+  if (sent) return { etapa: `Sentença em ${br(sent)}`, alerta: '', acao: '' };
+  if (laudo) {
+    const n = diasDesde(laudo, hoje);
+    return { etapa: `Laudo entregue em ${br(laudo)}`, alerta: n > 180 ? `Laudo entregue há ${n} dias sem sentença registrada: confira o andamento.` : '', acao: n > 180 ? 'conferir' : '' };
+  }
+  return { etapa: 'Antes do laudo', alerta: '', acao: '' };
+}
+
 export function linhaHonorarios(c) {
   const d = c.data;
   // só o valor fixado no despacho (sem ele, investigar nos autos – nunca supor pela tabela)
@@ -59,7 +91,9 @@ export function linhaHonorarios(c) {
   // dias parado: só depois da entrega do laudo ou da diligência já realizada (data futura não conta)
   const dias0 = base && situacao !== 'Quitado' ? Math.round((new Date(`${hojeLocal()}T12:00:00`) - new Date(`${base}T12:00:00`)) / 86400000) : null;
   const dias = dias0 !== null && dias0 >= 0 ? dias0 : null;
+  const e = etapaHonorario(d, { fixado, recebido, situacao });
   return {
+    etapa: e.etapa, alerta: e.alerta, acao: e.acao,
     id: c.id, numero: v(d.numero) || 'sem número', ...sis,
     partes: [d.autorNome, d.reuNome].filter(Boolean).join(' × ') || 'Caso sem nome',
     juizo: [d.juizo, d.comarca].filter(Boolean).join(' – '), fase: d.fase || 'A preparar',
@@ -120,13 +154,15 @@ export function promptInvestigarHonorarios(c) {
   return `Sou o PERITO DO JUÍZO no processo ${d.numero || ''} (${[d.autorNome, d.reuNome].filter(Boolean).join(' × ')}; ${d.juizo || ''}). Leia os autos anexados com atenção e localize TUDO sobre os MEUS honorários periciais:
 - a decisão que nomeou o perito e fixou os honorários (valor exato em R$, item do despacho, evento/movimento e folha, data); se houve majoração, complementação ou nova fixação depois, vale a ÚLTIMA, e informe também as anteriores na observação;
 - a forma de pagamento (adiantamento e saldo, só ao final, pela parte sucumbente, pela Justiça Federal/AJG – Res. CJF 305/2014), o valor do adiantamento e quem deposita (no previdenciário na Justiça Federal e na competência delegada não há adiantamento: só informe adiantamento se os autos mostrarem um);
-- pagamentos já feitos ao perito: depósito, alvará, RPV/requisição de pagamento (AJG), transferência – com data, valor e evento.
+- pagamentos já feitos ao perito: depósito, alvará, RPV/requisição de pagamento (AJG), transferência – com data, valor e evento;
+- o andamento que destrava o pagamento: data da sentença, data do trânsito em julgado e data/número da requisição de pagamento, RPV ou alvará expedido em favor do perito (só o que constar dos autos).
 NÃO estime nem use valor de tabela: se o valor não estiver nos autos, deixe "honorariosFixados" vazio e diga em "observacao" o que falta (ex.: "despacho de nomeação não está nos autos anexados").
 Cite sempre o evento/movimento e a folha de onde tirou cada valor.
 
 Responda SOMENTE com um JSON:
 {"honorariosFixados": "1.086,00", "honorariosItem": "", "despachoRef": "evento 23, despacho de 10/03/2025", "honorariosForma": "Adiantamento no início e saldo ao final | Integral após a entrega do laudo (sem adiantamento) | Ao final, pela parte sucumbente (Justiça do Trabalho)", "honorariosAdiantamento": "", "honorariosDepositante": "",
  "pagamentos": [{"tipo": "adiantamento | saldo | integral", "data": "dd/mm/aaaa", "valor": "", "evento": "", "meio": "alvará | RPV/requisição | depósito | transferência"}],
+ "sentencaData": "dd/mm/aaaa ou vazio", "transitoData": "dd/mm/aaaa ou vazio", "requisicaoData": "dd/mm/aaaa ou vazio", "requisicaoRef": "nº da requisição/RPV/alvará e o evento, ou vazio",
  "situacao": "A receber | Adiantamento recebido | Alvará / requisição expedido | Quitado | Sem honorários / dispensado", "observacao": "de onde saiu cada valor e o que falta conferir"}`;
 }
 
@@ -151,6 +187,8 @@ export async function aplicarInvestigacaoHonorarios(caseId, texto) {
     nov.honRecebidoValor = sal.reduce((s, p) => s + valorReais(p.valor), 0).toFixed(2).replace('.', ',');
     const iso = isoDeBR(sal[sal.length - 1].data); if (iso) nov.honRecebidoEm = iso;
   }
+  for (const [k, campo] of [['sentencaData', 'honSentencaEm'], ['transitoData', 'honTransitoEm'], ['requisicaoData', 'honRequisicaoEm']]) { const iso = isoDeBR(o[k]); if (iso && vazio(campo)) nov[campo] = iso; }
+  if (String(o.requisicaoRef || '').trim() && vazio('honRequisicaoRef')) nov.honRequisicaoRef = String(o.requisicaoRef).trim();
   const SIT = ['A receber', 'Adiantamento recebido', 'Alvará / requisição expedido', 'Quitado', 'Sem honorários / dispensado'];
   if (SIT.includes(o.situacao) && vazio('honSituacao') && o.situacao !== 'A receber') nov.honSituacao = o.situacao;
   const obs = [String(o.observacao || '').trim(), ...pg.map((p) => `${p.tipo || 'pagamento'} ${p.valor} em ${p.data || '?'} (${p.meio || ''}${p.evento ? `, ${p.evento}` : ''})`)].filter(Boolean).join('\n');

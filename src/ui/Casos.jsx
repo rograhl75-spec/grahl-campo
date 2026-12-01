@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { db, createRecord } from '../db.js';
+import { db, createRecord, updateFields } from '../db.js';
 import { avisarAlteracao } from '../sync.js';
 import { FASE, NOVO_CASO, etapaDaFase } from '../schema.js';
 import { dataBR } from '../docx/reports.js';
@@ -8,6 +8,8 @@ import { usosDaArt, situacaoArt } from '../artUso.js';
 import { sincronizarRecebimentos } from '../recebimentos.js';
 import { useEffect } from 'preact/hooks';
 import { prazosDoCaso, diasUteisAte } from '../prazos.js';
+import { linhaHonorarios, ehPericiaJudicial } from '../honorarios.js';
+import { buscarDjen, prazoNoTexto, soDigitos, SITE_DJEN } from '../djen.js';
 
 function semAcento(s) {
   return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -132,6 +134,8 @@ export function Casos() {
       </div>
 
       <AvisoPrazos casos={casos} />
+      <AvisoHonorariosDevidos casos={casos} />
+      <BuscarIntimacoes casos={casos} />
       <AvisoArts casos={casos} />
       <AvisoRecebimentos />
 
@@ -288,5 +292,82 @@ function AvisoPrazos({ casos }) {
         </a>
       ))}
     </section>
+  );
+}
+
+
+// honorários devidos sem pedido de pagamento (perito do juízo): um aviso curto, com link para o relatório
+function AvisoHonorariosDevidos({ casos }) {
+  const pedir = (casos || []).filter((c) => !c.deleted && ehPericiaJudicial(c)).map(linhaHonorarios).filter((l) => l.acao === 'pedir');
+  if (!pedir.length) return null;
+  return <a class="alerta-prazo" href="#/honorarios">💰 {pedir.length} honorário(s) devido(s) sem requisição de pagamento – {pedir.slice(0, 3).map((l) => l.partes.split(' × ')[0]).join(', ')}{pedir.length > 3 ? '…' : ''}. Ver em Honorários judiciais.</a>;
+}
+
+
+// Intimações no DJEN: consulta os processos judiciais em andamento (e, opcionalmente, o nome do perito) e
+// transforma a intimação dirigida ao perito num prazo com contagem no caso
+const lerVistos = () => { try { return JSON.parse(localStorage.getItem('djen.vistos') || '{}'); } catch { return {}; } };
+function BuscarIntimacoes({ casos }) {
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [erro, setErro] = useState('');
+  const [dias, setDias] = useState('15');
+  const judiciais = (casos || []).filter((c) => !c.deleted && c.data.tipoAtuacao !== 'Extrajudicial' && soDigitos(c.data.numero).length >= 15 && !['Arquivado'].includes(c.data.fase));
+  const porNumero = new Map(judiciais.map((c) => [soDigitos(c.data.numero), c]));
+  const desde = () => { const d = new Date(); d.setDate(d.getDate() - Number(dias || 15)); return d.toISOString().slice(0, 10); };
+  const buscar = async (modo) => {
+    setErro(''); setRes(null); const out = [];
+    try {
+      if (modo === 'nome') {
+        const perfil = ((await db.records.get('perfil')) || {}).data || {};
+        if (!perfil.nome) throw new Error('Cadastre o seu nome em Configurações → Meus dados.');
+        setBusy('Buscando pelo seu nome…');
+        out.push(...await buscarDjen({ nomeParte: perfil.nome, desde: desde() }));
+      } else {
+        let i = 0;
+        for (const c of judiciais) { i += 1; setBusy(`Buscando ${i} de ${judiciais.length}…`); out.push(...await buscarDjen({ numeroProcesso: c.data.numero, desde: desde() })); }
+      }
+      const perfil = ((await db.records.get('perfil')) || {}).data || {};
+      const vistos = lerVistos();
+      const lista = [...new Map(out.map((x) => [x.id, x])).values()].map((x) => ({ ...x, caso: porNumero.get(x.digitos), novo: !vistos[x.id], prazo: prazoNoTexto(x.texto, perfil.nome) }))
+        .sort((a, b) => (b.prazo.aoPerito - a.prazo.aoPerito) || b.disponibilizacao.localeCompare(a.disponibilizacao));
+      try { localStorage.setItem('djen.vistos', JSON.stringify({ ...vistos, ...Object.fromEntries(lista.map((x) => [x.id, 1])) })); } catch { /* sem armazenamento */ }
+      setRes(lista);
+    } catch (e) { setErro(e.message); } finally { setBusy(''); }
+  };
+  const criarPrazo = async (x) => {
+    const c = await db.records.get(x.caso.id);
+    const atuais = Array.isArray(c.data.prazos) ? c.data.prazos : [];
+    if (atuais.some((p) => p.djenId === x.id)) return;
+    const novo = { id: `pz-${Date.now().toString(36)}`, oque: x.prazo.oque || `${x.tipo || 'Intimação'} (DJEN)`, ref: `DJEN ${x.disponibilizacao.split('-').reverse().join('/')}`, inicio: x.publicacao, dias: String(x.prazo.dias || ''), uteis: x.prazo.uteis, origem: 'djen', djenId: x.id };
+    await updateFields(c.id, { prazos: [...atuais, novo] }); avisarAlteracao();
+    setRes((l) => l.map((y) => (y.id === x.id ? { ...y, criado: true } : y)));
+  };
+  return (
+    <details class="painel djen">
+      <summary><b>📬 Intimações no DJEN</b> <small class="dica">consulta pública do Diário de Justiça Eletrônico Nacional, feita deste aparelho</small></summary>
+      <p class="dica">Busca as comunicações dos seus {judiciais.length} processo(s) judiciais em andamento. As que falam do perito aparecem primeiro, com o prazo achado no texto: confira e toque em "Criar prazo" – o vencimento é contado da publicação (1º dia útil depois da disponibilização). Nomeações em processos novos: busque pelo seu nome.</p>
+      <div class="linha-botoes">
+        <label class="campo inline"><span class="rotulo">últimos</span><input type="number" min="1" max="60" style="width:4.5em" value={dias} onInput={(e) => setDias(e.currentTarget.value)} /> dias</label>
+        <button type="button" class="primario" disabled={!!busy || !judiciais.length} onClick={() => buscar('processos')}>Buscar nos meus processos</button>
+        <button type="button" class="sec" disabled={!!busy} onClick={() => buscar('nome')}>Buscar pelo meu nome</button>
+        <a class="botao sec" href={SITE_DJEN} target="_blank" rel="noopener">Abrir o site do DJEN</a>
+      </div>
+      {busy && <p class="dica">{busy}</p>}
+      {erro && <p class="erro-msg">{erro}</p>}
+      {res && !res.length && <p class="vazio">Nenhuma comunicação no período.</p>}
+      {res && res.map((x) => (
+        <div class={`prazo-item ${x.prazo.aoPerito ? 'urgente' : ''}`} key={x.id}>
+          <div><b>{x.disponibilizacao.split('-').reverse().join('/')}</b> · {x.tribunal} · {x.tipo}{x.novo ? ' · nova' : ''} – <span class="mono">{x.processo}</span>{x.caso ? ` – ${x.caso.data.autorNome || ''}` : ' – processo não cadastrado no app'}</div>
+          <small class="dica">{x.texto.slice(0, 400)}{x.texto.length > 400 ? '…' : ''}</small>
+          <div class="linha-botoes">
+            {x.prazo.dias ? <small>Prazo achado: <b>{x.prazo.dias} dia(s) {x.prazo.uteis ? 'úteis' : 'corridos'}</b>, publicação em {x.publicacao.split('-').reverse().join('/')}{x.prazo.aoPerito ? ' · cita o perito' : ''}</small> : <small class="suave">Sem prazo em dias no texto.</small>}
+            {x.caso && (x.criado ? <small class="ok-msg">✓ prazo criado no caso</small> : <button type="button" class="mini" onClick={() => criarPrazo(x)}>Criar prazo no caso</button>)}
+            {x.caso && <a class="mini botao sec" href={`#/caso/${x.caso.id}/autos`}>abrir o caso</a>}
+            {x.link && <a class="mini botao sec" href={x.link} target="_blank" rel="noopener">documento</a>}
+          </div>
+        </div>
+      ))}
+    </details>
   );
 }

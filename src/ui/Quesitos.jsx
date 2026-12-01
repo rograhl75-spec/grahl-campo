@@ -16,6 +16,7 @@ const SUPL = ['Sim', 'Não'];
 const CAMPOS = [
   ['origem', 'Origem', 'select', OPCOES_ORIGEM],
   ['numero', 'Número', 'text'],
+  ['ref', 'Onde está (evento ou documento e página – ex.: ev. 1, INIC1, p. 9)', 'text'],
   ['texto', 'Texto literal do quesito', 'area'],
   ['resposta', 'Anotações / resposta (em campo ou no escritório)', 'area'],
   ['suplementar', 'Suplementar (formulado depois do laudo)?', 'select', SUPL],
@@ -33,7 +34,8 @@ const CAMPOS_SUPL = [
 const resumoQ = (r) => {
   const t = (r.data.texto || '').replace(/\s+/g, ' ');
   const ok = (r.data.resposta || '').trim() ? ' ✓' : '';
-  return `${r.data.origem || ''} ${r.data.numero ? `– ${r.data.numero})` : ''} ${t.slice(0, 110)}${t.length > 110 ? '…' : ''}${ok}`;
+  const onde = r.data.ref || r.data.refPeticao;
+  return `${r.data.origem || ''} ${r.data.numero ? `– ${r.data.numero})` : ''} ${t.slice(0, 110)}${t.length > 110 ? '…' : ''}${onde ? ` · ${onde}` : ''}${ok}`;
 };
 
 export function Quesitos({ rec }) {

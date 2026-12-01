@@ -164,7 +164,7 @@ function avaliacaoTrabalhista(d, dados, base) {
 // com o código e o resultado de cada época; o texto de fundamentação é o digitado no cadastro
 const TIT_TIPO = { 'Biológico': 'Agentes biológicos', 'Químico': 'Agentes químicos – avaliação qualitativa e enquadramento', 'Físico': 'Agentes físicos sem medição' };
 const TXT_TIPO = {
-  'Biológico': 'Os agentes biológicos são avaliados de forma qualitativa, pela atividade exercida. Até 05/03/1997, o enquadramento se dá pelo cód. 1.3.2 do Decreto 53.831/1964 (assistência médica, odontológica, hospitalar e outras atividades afins, com contato com germes infecciosos ou parasitários) e pelo cód. 1.3.4 do Anexo I do Decreto 83.080/1979 (trabalhos com contato permanente com doentes ou com materiais infectocontagiosos). A partir de 06/03/1997, pelo cód. 3.0.1 do Anexo IV dos Decretos 2.172/1997 e 3.048/1999, cujo rol de atividades é exaustivo; não se utiliza o Anexo 14 da NR-15 para fins previdenciários.',
+  'Biológico': 'Os agentes biológicos são avaliados de forma qualitativa, pela atividade exercida. Até 05/03/1997, o enquadramento se dá pelo cód. 1.3.2 do Decreto 53.831/1964 (assistência médica, odontológica, hospitalar e outras atividades afins, com contato com germes infecciosos ou parasitários) e pelo cód. 1.3.4 do Anexo I do Decreto 83.080/1979 (trabalhos com contato permanente com doentes ou com materiais infectocontagiosos). A partir de 06/03/1997, pelo cód. 3.0.1 do Anexo IV dos Decretos 2.172/1997 e 3.048/1999 (o rol de agentes é exaustivo e as atividades listadas são exemplificativas – nota explicativa do Anexo IV); não se utiliza o Anexo 14 da NR-15 para fins previdenciários.',
   'Químico': 'Até 05/03/1997, os agentes químicos são enquadrados de forma qualitativa, por presunção de exposição, nos códigos 1.2.x dos Decretos 53.831/1964 e 83.080/1979. A partir de 06/03/1997, somente os agentes do Anexo IV dos Decretos 2.172/1997 e 3.048/1999 são considerados, avaliados conforme os Anexos 11 e 12 (quantitativos) e 13 e 13-A (qualitativos) da NR-15, e, a partir de 01/01/2004, pela metodologia das NHO da FUNDACENTRO. Agente que não consta do Anexo IV não é enquadrável, ainda que presente no ambiente.',
   'Físico': 'Ruído, calor e vibração só caracterizam a condição especial com a demonstração, por medição, da intensidade acima do limite de tolerância de cada época.',
 };
@@ -408,7 +408,7 @@ export async function laudoPericial(caseId, { extra = false } = {}) {
   if (v(c.funcoes)) d.texto(c.funcoes);
   if (v(c.atividadesAlegadas)) d.texto(c.atividadesAlegadas);
   if (!v(c.funcoes) && !v(c.atividadesAlegadas)) d.redigir('funções, setores e atividades avaliados.');
-  d.h2('3.2', 'Ambiente e atividades constatados na diligência');
+  d.h2('3.2', extra ? 'Ambiente e atividades constatados na vistoria' : 'Ambiente e atividades constatados na diligência');
   profissiografia(d, dados.postos, dados, { base: '3.2' });
 
   d.h1('4', 'Equipamentos de proteção coletiva (EPC) e individual (EPI)');
@@ -589,7 +589,7 @@ export async function ltcatPpp(caseId) {
   d.h2('2.1', 'Objeto e natureza');
   d.texto(naturezaLtcat(dados, seg));
   const semVistoria = remota(c);
-  d.h2('2.2', semVistoria ? 'Entrevista e levantamento' : 'Diligência');
+  d.h2('2.2', semVistoria ? 'Entrevista e levantamento' : 'Vistoria');
   // contribuinte individual sem empresa (o próprio segurado emite o PPP): não há empresa que autorize nem acompanhe
   d.texto(/Pr[oó]prio/.test(c.pppEmitente || '')
     ? 'O laudo individual registra a autorização para o levantamento, o acompanhante e a data e o local da avaliação (art. 277, IV, alíneas *a*, *b* e *c*, da IN 128/2022). Como o segurado exerce a atividade por conta própria, sem empresa, a autorização é dada por ele, no termo ao final deste laudo, e o acompanhamento é feito por ele mesmo.'
@@ -982,7 +982,7 @@ export async function parecerPreventivo(caseId) {
   d.h1('5', 'Instalações e atividades');
   profissiografia(d, dados.postos, dados, { base: '5' });
   d.h1('6', 'Análise crítica dos documentos de SST');
-  quadroEpis(d, dados.epis);
+  quadroEpis(d, dados.epis, { extra: c.tipoAtuacao === 'Extrajudicial' });
   if (c.analiseEpi) d.texto(c.analiseEpi);
   d.redigir('PGR / LTCAT / PCMSO / ASO / fichas de EPI – pontos fortes e lacunas.');
   d.h1('7', c.tipoAtuacao === 'Extrajudicial' ? 'Avaliação do passivo trabalhista' : 'Avaliação dos riscos de condenação');

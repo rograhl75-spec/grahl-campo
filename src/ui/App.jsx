@@ -114,7 +114,7 @@ function BarraGravacao() {
     <div class="barra-gravacao" role="status">
       <span class="ponto" aria-hidden="true" /> Gravando a {g.n}ª vistoria · {mm}
       <a href={`#/caso/${encodeURIComponent(g.caseId)}/campo`}>abrir</a>
-      <button type="button" onClick={async () => { await pararGravacao(); avisarAlteracao(); }}>■ Parar e salvar</button>
+      <button type="button" onClick={async () => { try { await pararGravacao(); } catch (e) { window.alert(e.message); } avisarAlteracao(); }}>■ Parar e salvar</button>
     </div>
   );
 }

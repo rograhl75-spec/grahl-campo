@@ -46,7 +46,7 @@ function fontesDaProva(r, dados, val) {
   }
   if (!out.length && (val.fonteR || val.fonteV)) out.push([val.fonteR && `Ruído: medição no veículo/posto ${val.fonteR}`, val.fonteV && `Vibração: medição em ${val.fonteV}`].filter(Boolean).join('\n'));
   // sem paradigma no banco: ficha para o signatário pesquisar nos seus laudos e incluir o paradigma
-  if (!out.length) out.push(`[[PESQUISAR PARADIGMA – sem paradigma no banco para este vínculo. ${fichaPesquisaTexto(isFinite(val.T) && !v(r.data.conducaoH) ? { ...r, data: { ...r.data, conducaoH: String(val.T) } } : r, r._familia)}. Inclua em Bases técnicas → Veículos → Importar / exportar e vincule em 2. Autos.]]`);
+  if (!out.length) out.push(`[[PESQUISAR PARADIGMA – sem paradigma no banco para este vínculo. ${fichaPesquisaTexto(isFinite(val.T) && !v(r.data.conducaoH) ? { ...r, data: { ...r.data, conducaoH: String(val.T) } } : r, r._familia)}. Inclua em Bases técnicas → Veículos → Importar / exportar e vincule em 1. Documentos (Contratos / períodos).]]`);
   return out.join('\n');
 }
 
@@ -264,7 +264,7 @@ export async function roteiroEntrevista(caseId) {
   d.identificacao([['Segurado', c.autorNome], ['CPF / NIT', c.autorCpf], ['Data da entrevista', '____/____/________'], ['Local', '']]);
   d.texto('Para cada vínculo, pergunte e anote as respostas com as palavras do segurado. Quando um vínculo repetir outro, escreva "mesmas atividades do vínculo N" e anote só o que mudou. Depois, cole a entrevista no Claude pela etapa 1. Autos do app: as respostas vão para os campos de cada vínculo.');
   const ps = [...dados.periodos].sort((a, b) => String(a.data.inicio).localeCompare(String(b.data.inicio)));
-  if (!ps.length) d.redigir('cadastre os vínculos da CTPS/CNIS (2. Autos) antes de gerar o roteiro.');
+  if (!ps.length) d.redigir('cadastre os vínculos da CTPS/CNIS (etapa 1 – Contratos / períodos) antes de gerar o roteiro.');
   ps.forEach((r, i) => {
     const x = r.data;
     d.h2(String(i + 1), `${empresaCurta(r) || 'Empresa'} – ${per(r)}${v(x.cargo) ? ` – ${limpo(x.cargo)}` : ''}`);

@@ -101,7 +101,7 @@ export async function gerarPreRelatorio(caseId) {
   }
   if (!n) d.texto(ehExtra(c) ? 'Não se aplica (perícia extrajudicial).' : '[[Quesitos não cadastrados.]]');
 
-  d.h1('8', 'Planejamento da diligência');
+  d.h1('8', ehExtra(c) ? 'Planejamento da vistoria' : 'Planejamento da diligência');
   d.identificacao([['Data e horário', [dataBR(c.dataDiligencia), c.horaDiligencia].filter(Boolean).join(' às ') || 'a definir'], ['Local', [localVistoria(c), c.vistoriaEndereco].filter(Boolean).join(' – ')]]);
   d.h2('8.1', 'Roteiro e documentos a solicitar'); d.texto(c.roteiro || '[[roteiro da vistoria e documentos a solicitar]]');
   d.h2('8.2', 'Equipamentos');
@@ -141,7 +141,7 @@ export async function gerarRegistroDiligencia(caseId) {
   const pt = partes(c);
   const at = ehAT(c);
   const d = new Doc();
-  d.add(p([run(at ? 'RELATÓRIO DE ACOMPANHAMENTO DA DILIGÊNCIA PERICIAL' : 'REGISTRO DA DILIGÊNCIA', { b: true, size: 14, color: '1B365D' })], { align: 'center', after: 60 }));
+  d.add(p([run(at ? 'RELATÓRIO DE ACOMPANHAMENTO DA DILIGÊNCIA PERICIAL' : ehExtra(c) ? 'REGISTRO DA VISTORIA' : 'REGISTRO DA DILIGÊNCIA', { b: true, size: 14, color: '1B365D' })], { align: 'center', after: 60 }));
   if (c.numero) d.add(p([run(`Processo nº ${c.numero}${c.juizo ? ` – ${c.juizo}` : ''}`)], { align: 'center', after: 0 }));
   d.add(p([run([c.autorNome, c.reuNome].filter(Boolean).join(ehExtra(c) ? ' – ' : ' × '))], { align: 'center', after: 240 }));
   let n = 0;
@@ -198,7 +198,7 @@ export async function gerarRegistroDiligencia(caseId) {
     d.redigir('documentos ou quesitos a apresentar antes do laudo, se houver.');
   }
   void pt;
-  return finalizar(d, { titulo: at ? 'Relatório de acompanhamento da diligência' : 'Registro da diligência', arquivo: at ? 'Relatorio_acompanhamento_diligencia' : 'Registro_diligencia', c });
+  return finalizar(d, { titulo: at ? 'Relatório de acompanhamento da diligência' : ehExtra(c) ? 'Registro da vistoria' : 'Registro da diligência', arquivo: at ? 'Relatorio_acompanhamento_diligencia' : ehExtra(c) ? 'Registro_vistoria' : 'Registro_diligencia', c });
 }
 
 // ---------------- RELATÓRIO FOTOGRÁFICO ----------------

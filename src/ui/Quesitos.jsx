@@ -1,6 +1,6 @@
 import { BotaoClaudeDireto, anexosDosAutos, ModoManual } from './ClaudeDireto.jsx';
 import { useState } from 'preact/hooks';
-import { ORIGEM_QUESITO, CAMPOS_ESCLARECIMENTOS, ehSuplementar, rotuloOrigem } from '../schema.js';
+import { ORIGEM_QUESITO, CAMPOS_ESCLARECIMENTOS, ehSuplementar, rotuloOrigem, nomeEtapa, termoDiligencia } from '../schema.js';
 
 const OPCOES_ORIGEM = ORIGEM_QUESITO.map((o) => [o, rotuloOrigem(o)]);
 import { montarPromptSuplementares, lerJsonSuplementares, aplicarSuplementares } from '../aiimport.js';
@@ -46,7 +46,7 @@ export function Quesitos({ rec }) {
   return (
     <div class="grade">
       <section class="bloco largo">
-        <p class="dica">Os quesitos entram automaticamente quando você extrai os dados dos autos (acima). Aqui você confere, corrige ou acrescenta; as respostas podem ser minutadas pelo Claude na etapa <b>3. Laudo</b>. A anotação de cada quesito pode ser feita durante a vistoria e sai no Registro da diligência.</p>
+        <p class="dica">Os quesitos entram automaticamente quando você extrai os dados {c.tipoAtuacao === 'Extrajudicial' ? 'dos documentos' : 'dos autos'} (acima). Aqui você confere, corrige ou acrescenta; as respostas podem ser minutadas pelo Claude na etapa <b>{nomeEtapa('laudo', c)}</b>. A anotação de cada quesito pode ser feita durante a {termoDiligencia(c).toLowerCase()} e sai no Registro da {termoDiligencia(c).toLowerCase()}.</p>
         <label class="check"><input type="checkbox" checked={!!c.semQuesitos} onChange={(e) => salvar(rec.id, 'semQuesitos', e.currentTarget.checked)} /> Este caso não tem quesitos</label>
       </section>
       <div class="largo">

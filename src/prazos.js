@@ -66,7 +66,7 @@ export function diasUteisAte(venc, hoje = hojeLocal()) {
 
 // prazos do caso: a lista (c.prazos) com o vencimento calculado
 export function prazosDoCaso(c = {}) {
-  const lista = Array.isArray(c.prazos) ? c.prazos : [];
+  const lista = (Array.isArray(c.prazos) ? c.prazos : []).filter((p) => p && !p.excluido);
   return lista.map((p) => ({ ...p, vence: String(p.venceManual || '').trim() || venceEm({ inicio: p.inicio, dias: p.dias, uteis: p.uteis !== false }) }));
 }
 export const prazosAbertos = (c = {}) => prazosDoCaso(c).filter((p) => !p.feito && p.vence);

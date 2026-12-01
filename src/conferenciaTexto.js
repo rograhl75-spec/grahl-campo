@@ -8,6 +8,7 @@ export const PROIBIDOS = [
   { re: /\bart\.?\s*285\b(?!\s*(?:do|da)\s*(?:CPC|C[óo]digo|CLT))/gi, motivo: 'art. 285 da IN 128/2022 revogado pela IN 170/2024 – use o art. 281, § 4º-A' },
   { re: /\bart\.?\s*287,?\s*§\s*4º?/gi, motivo: 'use a nota explicativa do Anexo IV, não o art. 287, § 4º' },
   { re: /\bTema\s*(?:n[º°]\s*)?174\b/gi, motivo: 'Tema 174 da TNU: não citar' },
+  { re: /\bposi[çc][ãa]o\s+t[ée]cnica\b/gi, motivo: 'use "conclusão técnica"' },
   { re: /\b11\/10\/2001\b/g, motivo: 'data do texto antigo do art. 292 – a redação da IN 170/2024 não a usa' },
   { re: /\bcertificado\s+vigente\b/gi, motivo: 'cite só o instrumento (modelo e série) quando o certificado não estiver no cadastro' },
   { re: /\bc[óo]digo\s+GFIP\s+0[04]\b|\bGFIP\s+00\/04\b/gi, motivo: 'use o código da Tabela 02 do eSocial (1 – não ensejador; 4 – FAE25)' },

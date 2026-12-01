@@ -65,7 +65,7 @@ export const PROFISSOES = [
     "resAte97": "Caracteriza",
     "codDesde97": "1.0.12 do Anexo IV (fósforo e seus compostos tóxicos) – avaliação qualitativa (NR-15, Anexo 13)",
     "resDesde97": "Caracteriza",
-    "fundamentacao": "Até 05/03/1997, enquadramento qualitativo, por presunção de exposição, no cód. 1.2.9 do Decreto 53.831/1964 (halogênios e seus eletrólitos tóxicos – ácidos, bases e sais), pela manipulação habitual do produto na rotina clínica. A partir de 06/03/1997, o ácido fosfórico, composto de fósforo, enquadra-se no cód. 1.0.12 do Anexo IV (fósforo e seus compostos tóxicos), cujas atividades são exemplificativas para os agentes químicos, com avaliação qualitativa pelo Anexo 13 da NR-15; a manipulação habitual do condicionador ácido em cada restauração caracteriza a exposição.",
+    "fundamentacao": "Até 05/03/1997, enquadramento qualitativo, por presunção de exposição, no cód. 1.2.9 do Decreto 53.831/1964 (halogênios e seus eletrólitos tóxicos – ácidos, bases e sais), pela manipulação habitual do produto na rotina clínica. A partir de 06/03/1997, o ácido fosfórico, composto de fósforo, enquadra-se no cód. 1.0.12 do Anexo IV (fósforo e seus compostos tóxicos), cujas atividades listadas são exemplificativas (nota explicativa do Anexo IV), com avaliação qualitativa pelo Anexo 13 da NR-15; a manipulação habitual do condicionador ácido em cada restauração caracteriza a exposição.",
     "cas": "7664-38-2",
     "circunstancias": "Uso na rotina clínica do consultório, durante os atendimentos da jornada, no condicionamento do esmalte e da dentina (no dente) antes dos sistemas adesivos.",
     "vias": "Contato com a pele e as mucosas; inalação de névoa na aplicação e na lavagem.",
@@ -99,7 +99,7 @@ export const PROFISSOES = [
     "resAte97": "Caracteriza",
     "codDesde97": "1.0.9 do Anexo IV (cloro e seus compostos tóxicos) – avaliação qualitativa (NR-15, Anexo 13 – álcalis cáusticos)",
     "resDesde97": "Caracteriza",
-    "fundamentacao": "Até 05/03/1997, enquadramento qualitativo, por presunção de exposição, no cód. 1.2.9 do Decreto 53.831/1964 (halogênios e seus eletrólitos tóxicos – ácidos, bases e sais), pela manipulação habitual do produto na rotina clínica. A partir de 06/03/1997, o hipoclorito de sódio, composto de cloro do cód. 1.0.9 do Anexo IV – cujas atividades são exemplificativas para os agentes químicos –, é álcali cáustico avaliado de forma qualitativa pelo Anexo 13 da NR-15 (operações diversas – manuseio de álcalis cáusticos); a manipulação habitual na irrigação endodôntica e na desinfecção caracteriza a exposição.",
+    "fundamentacao": "Até 05/03/1997, enquadramento qualitativo, por presunção de exposição, no cód. 1.2.9 do Decreto 53.831/1964 (halogênios e seus eletrólitos tóxicos – ácidos, bases e sais), pela manipulação habitual do produto na rotina clínica. A partir de 06/03/1997, o hipoclorito de sódio, composto de cloro do cód. 1.0.9 do Anexo IV – cujas atividades listadas são exemplificativas (nota explicativa do Anexo IV) –, é álcali cáustico avaliado de forma qualitativa pelo Anexo 13 da NR-15 (operações diversas – manuseio de álcalis cáusticos); a manipulação habitual na irrigação endodôntica e na desinfecção caracteriza a exposição.",
     "cas": "7681-52-9",
     "circunstancias": "Uso na rotina clínica do consultório, durante os atendimentos da jornada, na irrigação dos canais em endodontia e na desinfecção de superfícies.",
     "vias": "Contato com a pele e as mucosas; inalação de vapores e de cloro liberado.",
@@ -107,7 +107,7 @@ export const PROFISSOES = [
     "efeitos": "Álcali cáustico, corrosivo e irritante: queimaduras e dermatite de contato, lesões oculares, irritação das vias respiratórias; libera cloro em contato com ácidos.",
     "epcEficaz": "Não",
     "epiEficaz": "Não",
-    "limites": "NR-15, Anexo 13 – operações diversas: manuseio de álcalis cáusticos (grau médio); IARC Grupo 3"
+    "limites": "NR-15, Anexo 13 – operações diversas: manuseio de álcalis cáusticos (avaliação qualitativa); IARC Grupo 3"
   },
   {
     "nome": "Resinas e adesivos metacrílicos (BIS-GMA, TEGDMA, HEMA)",

@@ -156,7 +156,7 @@ export function roteiroDoCaso({ c = {}, periodos = [], postos = [], medicoes = [
     add(G2, `ger-${r.id}-epi`, 'EPI: quais, desde quando, ficha de entrega e troca, fiscalização do uso', false, { auto: false });
     add(G2, `ger-${r.id}-jorn`, 'Jornada, turnos e horas extras', v(d.jornadaSemanal));
     if (RE_EXTINTA.test(`${d.notas || ''} ${d.fonte || ''} ${d.empresa || ''} ${d.atividades || ''}`)) {
-      add(G2, `ger-${r.id}-test`, 'Empresa fechada: testemunhas do período (nome, função, período comum e contato)', false, { auto: false });
+      add(G2, `ger-${r.id}-test`, 'Empresa fechada: empresa similar e documentos do período (PPP, LTCAT, fotos)', false, { auto: false });
       add(G2, `ger-${r.id}-sim`, 'Empresa fechada: empresa similar em atividade (mesmo ramo, processo e porte) para avaliação por similaridade; endereço e porte da empresa extinta', false, { auto: false });
     }
   });

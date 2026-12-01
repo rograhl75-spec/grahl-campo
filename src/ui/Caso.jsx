@@ -313,7 +313,8 @@ export function ListaPrazos({ rec }) {
   const calc = prazosDoCaso(rec.data);
   const [verFeitos, setVerFeitos] = useState(false);
   const gravar = async (nova) => { await updateFields(rec.id, { prazos: nova }); avisarAlteracao(); };
-  const mudar = (id, k, v) => gravar(lista.map((p) => (p.id === id ? { ...p, [k]: v } : p)));
+  // alt: horário da alteração de cada prazo, para a mescla entre aparelhos (merge.js) ficar com a versão mais nova de cada um
+  const mudar = (id, k, v) => gravar(lista.map((p) => (p.id === id ? { ...p, [k]: v, alt: Date.now() } : p)));
   const mostrar = calc.filter((p) => verFeitos || !p.feito);
   return (
     <div class="prazos-lista">
@@ -329,7 +330,7 @@ export function ListaPrazos({ rec }) {
               <label>Dias <input type="number" min="1" style="width:4.5em" value={p.dias || ''} onChange={(e) => mudar(p.id, 'dias', e.currentTarget.value)} /></label>
               <label><input type="checkbox" checked={p.uteis !== false} onChange={(e) => mudar(p.id, 'uteis', e.currentTarget.checked)} /> úteis</label>
               <label><input type="checkbox" checked={!!p.feito} onChange={(e) => mudar(p.id, 'feito', e.currentTarget.checked)} /> cumprido</label>
-              <button type="button" class="mini perigo" title="Excluir" onClick={async () => { if (await confirmar('Excluir este prazo?')) gravar(lista.filter((x) => x.id !== p.id)); }}>✕</button>
+              <button type="button" class="mini perigo" title="Excluir" onClick={async () => { if (await confirmar('Excluir este prazo?')) gravar(lista.map((x) => (x.id === p.id ? { ...x, excluido: true, alt: Date.now() } : x))); }}>✕</button>
             </div>
             <small class="dica">{p.vence ? <>Vence em <b>{dataBR(p.vence)}</b>{!p.feito && n !== null ? ` – ${rotuloDias(n)}` : ''}{p.venceManual ? ' (data digitada)' : ''}</> : 'Informe a data da leitura e os dias para o app calcular o vencimento.'}
               {' '}<label class="suave">· vencimento fixo <input type="date" value={p.venceManual || ''} onChange={(e) => mudar(p.id, 'venceManual', e.currentTarget.value)} /></label></small>

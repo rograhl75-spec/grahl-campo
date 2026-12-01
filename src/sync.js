@@ -123,6 +123,10 @@ export async function obterAnexo(id) {
   let blob;
   try { blob = await getBlob(anexoRef(id)); } catch (e) {
     if (!/object-not-found/.test(String(e.code || e.message))) throw e;
+    // anexo em JPEG enviado por versões anteriores ficou na pasta de fotos
+    try { blob = await getBlob(fotoRef(id)); } catch { blob = null; }
+  }
+  if (!blob) {
     // arquivo grande (acima do limite da nuvem) ou envio interrompido: existe só no aparelho em que foi anexado
     const rec = await db.records.get(id);
     const nome = rec?.data?.nome ? `"${rec.data.nome}"` : 'Este arquivo';
@@ -207,7 +211,10 @@ async function enviarRegistros() {
   const sujos = await db.records.where('dirty').equals(1).limit(100).toArray();
   for (const local of sujos) {
     const ref = doc(colRef(), local.id);
-    const enviado = await runTransaction(fs, async (tx) => {
+    let enviado;
+    // um registro recusado pela nuvem (grande demais, formato inválido) não trava a fila: fica marcado (dirty 2) e
+    // volta a ser enviado na próxima alteração dele; erro de rede para a fila e tenta tudo depois
+    try { enviado = await runTransaction(fs, async (tx) => {
       const snap = await tx.get(ref);
       const remoto = snap.exists() ? snap.data() : null;
       const merged = remoto ? mergeRecords(local, { id: local.id, ...remoto }) : normalize(local);
@@ -216,7 +223,12 @@ async function enviarRegistros() {
         data: limpar(merged.data), ts: merged.ts, srv: serverTimestamp(),
       });
       return merged;
-    });
+    }); } catch (e) {
+      if (ehErroDeRede(e)) throw e;
+      await db.records.update(local.id, { dirty: 2, erroSync: String(e.code || e.message || e).slice(0, 200) });
+      console.warn('registro não enviado à nuvem', local.id, e);
+      continue;
+    }
     // grava de volta o resultado; se houve edição durante o envio, continua pendente
     await db.transaction('rw', db.records, async () => {
       const atual = await db.records.get(local.id);
@@ -241,7 +253,8 @@ async function enviarFotos() {
     const rec = await db.records.get(b.id);
     if (!rec) { await db.blobs.update(b.id, { uploaded: 3 }); continue; } // não fica sendo tentado a cada 3 s
     if (rec.deleted) continue;
-    const anexo = b.mime && b.mime !== 'image/jpeg';
+    // destino pelo tipo do registro: anexo em JPEG (ART fotografada, relatório em imagem) vai para a pasta de anexos
+    const anexo = rec.kind === 'anexo' || (b.mime && b.mime !== 'image/jpeg');
     try {
       await uploadBytes(anexo ? anexoRef(b.id) : fotoRef(b.id), b.blob, { contentType: anexo ? b.mime : 'image/jpeg' });
     } catch (e) {

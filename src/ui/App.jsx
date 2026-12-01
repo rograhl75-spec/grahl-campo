@@ -56,6 +56,7 @@ export function App() {
         <AvisoAtualizacao />
       </header>
       <BarraGravacao />
+      <AvisoEspaco />
       <main>{tela}</main>
     </div>
   );
@@ -137,5 +138,21 @@ function JanelaRoteiro({ id }) {
       <small class="dica">Esta janela acompanha o caso: o que você marcar aqui aparece no app, e vice-versa.</small>
       <RoteiroPerguntas rec={rec} janela />
     </main>
+  );
+}
+
+
+// aparelho perto do limite de armazenamento: avisa antes de a gravação ou um anexo falhar por falta de espaço
+function AvisoEspaco() {
+  const [pct, setPct] = useState(NaN);
+  useEffect(() => {
+    const ver = () => import('../espaco.js').then((m) => m.estadoEspaco()).then((e) => setPct(e.pct)).catch(() => {});
+    ver();
+    const t = setInterval(ver, 10 * 60 * 1000);
+    return () => clearInterval(t);
+  }, []);
+  if (!(pct >= 80)) return null;
+  return (
+    <div class="alerta-prazo" role="status">⚠ O armazenamento deste aparelho está {Math.round(pct)}% cheio. Antes de gravar ou anexar, libere espaço em <a href="#/config/aparelho">Configurações → Este aparelho</a> (arquivos de casos encerrados que já estão na nuvem).</div>
   );
 }

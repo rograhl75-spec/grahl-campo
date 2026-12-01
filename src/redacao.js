@@ -94,7 +94,12 @@ export function lerAuditoria(texto) {
 export const slugDoc = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50);
 
 // Instrução: o Claude devolve só as trocas, não o texto inteiro (barato e sem mexer no resto do laudo)
-export function promptAplicarCorrecoes(md, correcoes, textoCaso = '') {
+// separar: { instrucao, contexto } com os mesmos blocos da auditoria (dados do caso e documento), reaproveitados do cache
+export function promptAplicarCorrecoes(md, correcoes, textoCaso = '', { separar = false } = {}) {
+  if (separar) {
+    const inst = promptAplicarCorrecoes('[o texto atual do documento está acima, em "TEXTO ATUAL DO DOCUMENTO"]', correcoes, '');
+    return { instrucao: `${inst}\n\nOs dados do caso (para completar o que a correção pedir) também estão acima.`, contexto: [`# DADOS DO CASO\n${textoCaso}`, `# TEXTO ATUAL DO DOCUMENTO\n${md}`] };
+  }
   return `Sou o perito. Abaixo está o texto do meu documento (Markdown, nas convenções do app) e a lista de correções a aplicar.
 
 TAREFA: aplique SOMENTE as correções da lista. Não reescreva, não melhore e não altere nenhum outro trecho.

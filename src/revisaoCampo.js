@@ -68,15 +68,15 @@ export async function revisarColeta(caseId, motivo = 'pedido do perito', { forca
       const abertos = its.filter((x) => !(ant.feitos || {})[x.i]).map((x) => `- ${x.t}`);
       anterior = `${feitos.length ? `MARCADOS PELO PERITO COMO FEITOS OU DISPENSADOS (não repita nenhum, nem reformulado):\n${feitos.join('\n')}\n` : ''}${abertos.length ? `AINDA ABERTOS NA REVISÃO ANTERIOR (repita só se os dados atuais mostrarem que continuam valendo; o que já foi corrigido no app sai da lista):\n${abertos.join('\n')}` : ''}`;
     }
-    const instrucao = await promptRevisaoCampo(caseId, await pendenciasDoCaso(caseId).catch(() => []), roteiro ? roteiroEmTexto(roteiro) : '', anterior);
+    const { instrucao, contexto } = await promptRevisaoCampo(caseId, await pendenciasDoCaso(caseId).catch(() => []), roteiro ? roteiroEmTexto(roteiro) : '', anterior, { separar: true });
     const anexos = await anexosDosAutos(caseId);
-    const hash = impressao(`${instrucao}|${anexos.map((a) => a.chave || a.nome).join(',')}`);
+    const hash = impressao(`${contexto}|${instrucao}|${anexos.map((a) => a.chave || a.nome).join(',')}`);
     // nada mudou desde a última revisão: não envia (cada revisão é cobrada)
     if (!forcar && ant && ant.hash === hash) {
       await updateFields(caseId, { revisaoCampoRodando: '', revisaoCampo: { ...ant, semMudanca: new Date().toISOString() } });
       return;
     }
-    const r = await perguntarClaude({ instrucao, anexos, maxTokens: 32000, confirmarCusto: (m) => confirmar(m, { ok: 'Revisar', cancelar: 'Agora não' }) });
+    const r = await perguntarClaude({ instrucao, contexto, anexos, maxTokens: 32000, confirmarCusto: (m) => confirmar(m, { ok: 'Revisar', cancelar: 'Agora não' }) });
     const texto = typeof r === 'string' ? r : String(r?.texto || '');
     if (!texto.trim()) throw new Error('o Claude não devolveu texto');
     await updateFields(caseId, { revisaoCampo: { texto, em: new Date().toISOString(), motivo, feitos: {}, hash, ...(r?.cortada ? { cortada: true } : {}) }, revisaoCampoRodando: '' });

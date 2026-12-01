@@ -698,10 +698,11 @@ const REGRAS_REDACAO = `- Fotos: o app monta o Anexo I com as fotos na ordem da 
 
 // Auditoria do texto guardado de um documento (laudo, parecer, LTCAT, petição): o Claude aponta os problemas e
 // já propõe a troca exata de cada um; o perito escolhe quais aplicar – o resto do documento não muda
-export async function promptAuditoria(caseId, md, { tipo = 'laudo', peticao = false } = {}) {
+// separar: { instrucao, contexto: [dados do caso, documento] } – os dois blocos grandes vão com cache, a instrução por último
+export async function promptAuditoria(caseId, md, { tipo = 'laudo', peticao = false, separar = false } = {}) {
   const { c, texto } = await textoDoCaso(caseId);
   const perfil = ((await db.records.get('perfil')) || {}).data || {};
-  return `Sou o perito. Faça a AUDITORIA do meu documento abaixo (${peticao ? 'petição' : 'documento técnico'} em Markdown, nas convenções do app), com muita precisão, contra os dados do caso e os meus critérios.
+  const corpo = `Sou o perito. Faça a AUDITORIA do meu documento abaixo (${peticao ? 'petição' : 'documento técnico'} em Markdown, nas convenções do app), com muita precisão, contra os dados do caso e os meus critérios.
 
 O QUE PROCURAR
 - Erros técnicos e normativos: códigos, artigos, normas, datas e marcos legais; enquadramento incompatível com o critério do agente.
@@ -724,6 +725,9 @@ REGRAS DAS TROCAS
 ${peticao ? '' : `REGRAS DE REDAÇÃO DO DOCUMENTO\n${REGRAS_REDACAO}\n\n`}${criteriosPara(c, tipo === 'ltcat' || tipo === 'parprev' || tipo === 'parPenosidade' ? 'extra-ltcat' : '', perfil)}
 
 ${CONVENCOES_CLAUDE}
+`;
+  if (separar) return { contexto: contextoRevisao(texto, md), instrucao: `${corpo}\n\nO documento a auditar e os dados do caso estão acima.` };
+  return `${corpo}
 
 ---
 DOCUMENTO A AUDITAR
@@ -733,6 +737,10 @@ ${md}
 DADOS DO CASO
 ${texto}`;
 }
+
+// blocos estáveis para a auditoria e as correções: os dados do caso e o texto atual do documento (com cache)
+export const contextoRevisao = (texto, md) => [`# DADOS DO CASO\n${texto}`, `# TEXTO ATUAL DO DOCUMENTO\n${md}`];
+
 
 export async function exportarParaClaude(caseId, tipo) {
   const { c, texto } = await textoDoCaso(caseId);
@@ -802,7 +810,9 @@ RESPONDA NESTA ORDEM
 
 FORMATO: cada seção com o título numerado numa linha; cada item numa linha própria começando com "- ", curto (uma ou duas frases), para o perito marcar no celular. Seção sem itens: "- nada a apontar". Sem tabelas e sem negrito.`;
 
-export async function promptRevisaoCampo(caseId, pendencias = [], roteiro = '', anterior = '') {
+// separar: devolve { instrucao, contexto } – os critérios e os dados do caso (grandes e estáveis) vão no contexto, com cache;
+// sem separar (copiar para o claude.ai), um texto só
+export async function promptRevisaoCampo(caseId, pendencias = [], roteiro = '', anterior = '', { separar = false } = {}) {
   const { c, texto } = await textoDoCaso(caseId);
   const pend = pendencias.length ? pendencias.map((p) => `- ${p.grupo ? `${p.grupo}: ` : ''}${p.titulo}${p.explicacao ? ` – ${p.explicacao}` : ''}`).join('\n') : '- nenhuma';
   // vistoria já feita (data anterior a hoje): nada de "antes de sair do local"
@@ -812,15 +822,18 @@ export async function promptRevisaoCampo(caseId, pendencias = [], roteiro = '', 
   const instr = passou
     ? INSTR_REVISAO_CAMPO('Obter ainda (com o segurado, a empresa ou nos documentos)', `A diligência já foi feita (${datas.map((x) => x.split('-').reverse().join('/')).join(', ')}); hoje é ${hoje.split('-').reverse().join('/')}. Não peça nada "antes de sair do local" nem fotos ou medições que só se fazem no local, salvo se forem indispensáveis – nesse caso diga que exigem nova ida.`)
     : INSTR_REVISAO_CAMPO('Coletar agora (antes de sair do local)', 'Estou em campo (diligência em andamento ou recém-terminada).');
-  return `${instr}
-
-${criteriosPara(c, '', ((await db.records.get('perfil')) || {}).data || {})}
-
----
-## Pendências do app
+  const criterios = criteriosPara(c, '', ((await db.records.get('perfil')) || {}).data || {});
+  const variavel = `## Pendências do app
 ${pend}
 ${anterior ? `\n## Revisão anterior\n${anterior}\n` : ''}
-${roteiro ? `\n## Roteiro de campo do app (tipo do caso e profissão; [falta] = ainda não coletado)\n${roteiro}\n` : ''}
+${roteiro ? `\n## Roteiro de campo do app (tipo do caso e profissão; [falta] = ainda não coletado)\n${roteiro}\n` : ''}`;
+  if (separar) return { contexto: `${criterios}\n\n---\n# DADOS DO CASO\n${texto}`, instrucao: `${instr}\n\nOs meus critérios e os dados do caso estão acima.\n\n---\n${variavel}` };
+  return `${instr}
+
+${criterios}
+
+---
+${variavel}
 ${texto}`;
 }
 

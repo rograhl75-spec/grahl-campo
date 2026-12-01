@@ -192,7 +192,7 @@ function ArquivoDoProcesso({ rec }) {
     const rs = (await db.records.where('[caseId+kind]').equals([rec.id, 'anexo']).toArray())
       .filter((r) => !r.deleted && r.data.descricao === 'autos').sort((a, b) => a.createdAt - b.createdAt);
     // arquivo grande guardado só no aparelho em que foi anexado: diz se está ou não neste
-    for (const r of rs) if (r.data.soLocal) r.aqui = !!(await db.blobs.get(r.id));
+    for (const r of rs) if (r.data.soLocal) r.aqui = !!(await db.blobs.get(r.id))?.blob;
     return rs;
   }, [rec.id], []);
   const [msg, setMsg] = useState('');

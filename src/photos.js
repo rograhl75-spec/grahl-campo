@@ -127,7 +127,9 @@ export async function urlMiniatura(id) {
 
 export async function urlCompleta(id) {
   const b = await db.blobs.get(id);
-  return b ? URL.createObjectURL(b.blob) : null;
+  if (b?.blob) return URL.createObjectURL(b.blob);
+  // liberada do aparelho ou de outro aparelho: baixa da nuvem
+  try { const { obterFoto } = await import('./sync.js'); const bl = await obterFoto(id); return bl ? URL.createObjectURL(bl) : null; } catch { return null; }
 }
 
 export function esquecerMiniatura(id) {

@@ -16,7 +16,7 @@ import { BotaoClaudeDireto, anexosDosAutos, ModoManual } from './ClaudeDireto.js
 import { temClaude } from '../claudeApi.js';
 import { documentoDoClaude, peticaoDoClaude, temConteudo } from '../docx/claudeDoc.js';
 import { avisoConferencia } from '../conferenciaTexto.js';
-import { incluirVeiculoNaBase, incluirPostoNaBase, promptProfissao, lerJsonProfissao, salvarProfissao, RE_MOTORISTA } from '../basesUsuario.js';
+import { incluirVeiculoNaBase, incluirPostoNaBase, promptProfissao, lerJsonProfissao, salvarProfissao, profissaoExistente, RE_MOTORISTA } from '../basesUsuario.js';
 import { importarWordDoLaudo } from '../docx/importarWord.js';
 import { ultimaRedacao, guardarRedacao, desfazerRedacao, promptAplicarCorrecoes, lerTrocas, aplicarTrocas, redacoesDoCaso, restaurarVersao, guardarAuditoria, lerAuditoria, slugDoc, guardarWordFinal, wordsFinais, wordFinalDesatualizado } from '../redacao.js';
 import { textoDoCaso } from '../aiimport.js';
@@ -47,7 +47,9 @@ export function Documentos({ rec, modo = 'laudo' }) {
     gravarTudoAgora();
     setOcupado(doc.id); setMsg('');
     try {
-      const r = await doc.fn(rec.id, { conta: contaSel });
+      // laudos e pareceres: data de emissão fixa, se já registrada
+      const { comDataEmissao } = await import('../docx/ooxml.js');
+      const r = /^4\./.test(doc.grupo || '') ? await comDataEmissao(c.dataEmissao, () => doc.fn(rec.id, { conta: contaSel })) : await doc.fn(rec.id, { conta: contaSel });
       baixarArquivo(r.blob, r.nome);
       await registrarGerado(rec, doc, r.nome, 'estrutura do app');
       // documentos que saem juntos (LTCAT + PPP)
@@ -95,6 +97,7 @@ export function Documentos({ rec, modo = 'laudo' }) {
     return { total: l.length, sem: l.filter((r) => !String(r.data.resposta || '').trim()).length, pend: l.filter((r) => /\[\[/.test(r.data.resposta || '')).length };
   }, [rec.id], { total: 0, sem: 0, pend: 0 });
 
+  const temTexto = useLive(async () => (await redacoesDoCaso(rec.id)).some((r) => !String(r.data.doc || '').startsWith('peticao:')), [rec.id], false);
   if (modo === 'laudo') {
     if (!principais.length) return <p class="vazio">Nenhum laudo ou parecer para este tipo de caso. Confira o tipo e a sua atuação em 1. Autos → Dados do caso.</p>;
     let n = 0;
@@ -114,14 +117,17 @@ export function Documentos({ rec, modo = 'laudo' }) {
             <RespostasClaude rec={rec} />
           </PassoLaudo>
         )}
-        <PassoLaudo n={++n} titulo={principais.length > 1 ? 'Redigir e gerar os documentos' : `Redigir e gerar – ${principais[0].titulo}`}>
+        <PassoLaudo n={++n} titulo={principais.length > 1 ? 'Redigir os documentos' : `Redigir – ${principais[0].titulo}`} ok={temTexto}
+          status={temTexto ? 'texto redigido e guardado' : ''} dica="Uma vez por documento: o Claude lê os autos e redige; o texto fica guardado para auditar e corrigir no passo seguinte.">
           {principais.map((d) => <CartaoDoc d={d} principal embutido={principais.length === 1} {...props} />)}
-          {principais.map((d) => <RedacaoDoc rec={rec} chaves={[d.id, d.redacao].filter(Boolean)} titulo={principais.length > 1 ? d.titulo : ''} tipo={d.redacao || 'laudo'} gerar={(md) => documentoDoClaude(rec.id, md)} />)}
           <ModoManual>
             <p class="dica">1. Copie o caso, cole no claude.ai com os autos anexados. 2. Cole a resposta do Claude abaixo e gere o Word no timbrado.</p>
             <div class="linha-botoes">{principais.filter((d) => d.redacao).map((d) => <BotaoClaude rec={rec} tipo={d.redacao} rotulo={principais.length > 1 ? `Copiar – ${d.titulo}` : 'Copiar o caso para o claude.ai'} soCopiar />)}</div>
             <MontarDoClaude rec={rec} />
           </ModoManual>
+        </PassoLaudo>
+        <PassoLaudo n={++n} titulo="Auditar, corrigir e gerar o Word" dica="1. Auditar com o Claude e aplicar os pontos marcados; 2. suas correções; 3. gerar o Word do último texto ou importar o Word corrigido.">
+          {principais.map((d) => <RedacaoDoc rec={rec} chaves={[d.id, d.redacao].filter(Boolean)} titulo={principais.length > 1 ? d.titulo : ''} tipo={d.redacao || 'laudo'} gerar={(md) => documentoDoClaude(rec.id, md)} aberto={temTexto} />)}
         </PassoLaudo>
         <PassoLaudo n={++n} titulo="Conferir o documento" dica="O que ainda sairia em amarelo no Word, agrupado, com o lugar onde completar.">
           {principais.map((d) => <ConferirAmarelo rec={rec} d={d} rotulo={principais.length > 1 ? d.titulo : ''} />)}
@@ -358,6 +364,8 @@ function EscolherArt({ rec }) {
 }
 
 function CartaoDoc({ d, ocupado, gerar, contas = [], contaSel, recId, rec, principal = false, embutido = false }) {
+  // com texto redigido guardado, o Word "só com a estrutura do app" vira opção secundária (é outro documento)
+  const jaRedigido = useLive(async () => (d.redacao && rec ? (await redacoesDoCaso(rec.id)).some((r) => [d.id, d.redacao].includes(r.data.doc || '') || !r.data.doc) : false), [rec?.id, d.id], false);
   return (
     <div class={`${embutido ? 'doc-embutido' : 'bloco doc'} ${principal ? 'doc-principal' : ''}`}>
       {!embutido && <h4>{d.titulo}</h4>}
@@ -411,8 +419,11 @@ function CartaoDoc({ d, ocupado, gerar, contas = [], contaSel, recId, rec, princ
       {rec && <UltimoGerado c={rec.data} d={d} />}
       <div class="linha-botoes">
         {d.redacao && rec && temClaude() && <BotaoClaude rec={rec} tipo={d.redacao} soDireto cartao={d} />}
-        <button type="button" class={d.redacao && temClaude() ? 'sec' : 'primario'} disabled={!!ocupado} onClick={() => gerar(d)}>{ocupado === d.id ? 'Gerando…' : d.redacao && temClaude() ? 'Gerar Word (estrutura e quadros, sem o Claude)' : 'Gerar Word'}</button>
+{!(jaRedigido && d.redacao && temClaude()) && <button type="button" class={d.redacao && temClaude() ? 'sec' : 'primario'} disabled={!!ocupado} onClick={() => gerar(d)}>{ocupado === d.id ? 'Gerando…' : d.redacao && temClaude() ? 'Gerar Word (estrutura e quadros, sem o Claude)' : 'Gerar Word'}</button>}
       </div>
+      {jaRedigido && d.redacao && temClaude() && <details class="mt"><summary><small>Outras opções – Word só com a estrutura do app (sem o texto redigido)</small></summary>
+        <p class="dica">Gera o documento pelo modelo do app, sem o texto do Claude: não é o laudo redigido e auditado. Para o Word do texto redigido, use o passo "Auditar, corrigir e gerar o Word".</p>
+        <button type="button" class="sec" disabled={!!ocupado} onClick={() => gerar(d)}>{ocupado === d.id ? 'Gerando…' : 'Gerar Word (estrutura e quadros, sem o Claude)'}</button></details>}
       {d.redacao && rec && !principal && <ModoManual><BotaoClaude rec={rec} tipo={d.redacao} soCopiar /></ModoManual>}
       {d.id === 'agenda' && rec && <LinkAgenda c={rec.data} />}
     </div>
@@ -626,7 +637,7 @@ function LevarParaBase({ rec }) {
       <p class="dica"><b>Ficha da profissão</b> – o Claude monta a ficha genérica (sem nomes do caso) com CBO, profissiografia, agentes por época, roteiro de entrevista e documentos; ela passa a aparecer em Bases técnicas → Profissões e nos próximos casos.</p>
       <BotaoClaudeDireto rotulo="Criar a ficha da profissão com o Claude" sec maxTokens={64000}
         instrucao={async () => { gravarTudoAgora(); const red = await ultimaRedacao(rec.id); return promptProfissao(await textoDoCaso(rec.id), red?.data?.md || ''); }}
-        onResposta={async (t, r0) => { let o; try { o = lerJsonProfissao(t); } catch (e) { throw new Error(r0?.cortada ? 'A resposta do Claude foi cortada pelo limite de tamanho. Tente de novo.' : e.message); } const r = await salvarProfissao(o, rec.id); avisarAlteracao(); return `Ficha "${o.nome}" ${r.atualizada ? 'atualizada' : 'criada'} em Bases técnicas → Profissões (${(o.agentes || []).length} agente(s)). Revise antes de usar.`; }} />
+        onResposta={async (t, r0) => { let o; try { o = lerJsonProfissao(t); } catch (e) { throw new Error(r0?.cortada ? 'A resposta do Claude foi cortada pelo limite de tamanho. Tente de novo.' : e.message); } if (await profissaoExistente(o.nome) && !(await confirmar(`Já existe a ficha "${o.nome}" em Bases técnicas → Profissões. Substituir pela nova (${(o.agentes || []).length} agente(s))?`, { ok: 'Substituir' }))) return 'Ficha não salva: a existente foi mantida.'; const r = await salvarProfissao(o, rec.id); avisarAlteracao(); return `Ficha "${o.nome}" ${r.atualizada ? 'atualizada' : 'criada'} em Bases técnicas → Profissões (${(o.agentes || []).length} agente(s)). Revise antes de usar.`; }} />
       <p class="dica"><b>Notas normativas</b> – as interpretações que você aplica (faixas, critérios) ficam em <a href="#/paradigmas/notas">Bases técnicas → Notas do signatário</a> e vão ao Claude em toda redação.</p>
       {msg && <p class="ok-msg">{msg}</p>}
     </div>
@@ -1028,13 +1039,14 @@ function LaudoEntregue({ rec }) {
     const pend = (await pendenciasDoCaso(rec.id).catch(() => [])).filter((p) => !p.respondido && p.tipo !== 'aviso').length;
     if ((amarelos || pend) && !(await confirmar(`Ainda há ${[amarelos && `${amarelos} trecho(s) em amarelo no último texto`, pend && `${pend} pendência(s) no app`].filter(Boolean).join(' e ')}. Registrar a entrega mesmo assim?`, { ok: 'Registrar mesmo assim' }))) return;
     const hoje = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-    await updateFields(rec.id, { laudoData: c.laudoData || hoje, fase: extra ? 'Concluído' : 'Aguardando manifestação / esclarecimentos' });
+    await updateFields(rec.id, { laudoData: c.laudoData || hoje, dataEmissao: c.dataEmissao || c.laudoData || hoje, fase: extra ? 'Concluído' : 'Aguardando manifestação / esclarecimentos' });
     avisarAlteracao();
   };
   return (
     <div>
       <div class="linha2">
         <TF rec={rec} k="laudoData" label={extra ? 'Data da entrega' : 'Data do protocolo'} type="date" />
+        <TF rec={rec} k="dataEmissao" label="Data de emissão do laudo (fica fixa: o Word gerado de novo, o PPP e o termo saem com ela)" type="date" />
         {!extra && <TF rec={rec} k="laudoRefPerito" label="Evento / ID do laudo nos autos" />}
       </div>
       <div class="linha-botoes"><button type="button" class={c.laudoData ? 'sec' : 'primario'} onClick={registrar}>✓ {extra ? 'Laudo entregue' : 'Laudo protocolado'}{c.laudoData ? ' – atualizar a fase' : ''}</button></div>

@@ -251,3 +251,11 @@ export function fontesEViasDosAgentes(agentes = []) {
   const vias = l.filter((a) => v(a.vias) || v(a.frequencia)).map((a) => `- ${a.nome.replace(/\s*\(.*$/, '')}: ${[curto(a.vias, 180), curto(a.frequencia, 160)].filter(Boolean).join(' ')}`).join('\n');
   return { fontes, viaPeriodicidade: vias };
 }
+
+
+// profissão já existe no banco do signatário (para confirmar antes de substituir)
+export async function profissaoExistente(nome) {
+  return (await ativos('profissao')).find((r) => v(r.data.nome).toLowerCase() === v(nome).toLowerCase()) || null;
+}
+// ficha a partir de uma descrição livre (sem caso): mesma instrução e mesmo formato da ficha criada de um caso
+export const promptProfissaoDescricao = (descricao) => promptProfissao(`DESCRIÇÃO DA PROFISSÃO, ESCRITA PELO PERITO (não há caso específico; use os critérios do signatário e a legislação de cada época):\n${descricao}`, '');

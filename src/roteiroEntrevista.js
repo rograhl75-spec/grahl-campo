@@ -114,3 +114,49 @@ export function roteiroDaEntrevista(c = {}, periodos = []) {
     return { grupo: `V${i + 1} – ${d.empresa || 'vínculo'} (${br(d.inicio) || '?'} a ${d.fim ? br(d.fim) : 'atual'})${d.cargo ? ` · ${d.cargo}` : ''}`, tipos, itens };
   });
 }
+
+// ---------- Perguntas específicas do caso, pelo Claude (antes da entrevista) ----------
+// O Claude lê os autos/documentos e o cadastro e sugere perguntas que só este caso pede (lacunas, divergências
+// entre documentos, datas, funções, agentes alegados), sem repetir o roteiro fixo acima.
+export function promptPerguntasClaude({ c = {}, periodos = [], texto = '', criterios = '' }) {
+  const grupos = roteiroDaEntrevista(c, periodos);
+  const fixo = grupos.map((g) => `${g.grupo}\n${g.itens.map((x) => `  - ${x.texto}`).join('\n')}`).join('\n');
+  return `Sou o perito e vou fazer a ENTREVISTA com o segurado ${c.autorNome || ''} (por videochamada ou presencial). Leia os autos ou documentos anexados e os dados do caso abaixo e prepare as perguntas ESPECÍFICAS deste caso, para eu fazer durante a conversa.
+
+O QUE BUSCAR
+- Lacunas que impedem concluir cada vínculo: atividade real, local, jornada, agentes, períodos de troca de função ou de local.
+- Divergências entre documentos (CTPS × CNIS × PPP × contrato social × relato; datas, cargos, setores, valores de exposição) – a pergunta deve deixar claro o que diverge.
+- Agentes alegados na inicial, no pedido ou nos documentos que ainda não têm descrição de exposição (fonte, contato, frequência, tempo).
+- Documentos que só o segurado pode trazer e que resolveriam um ponto (diga qual ponto).
+
+REGRAS
+- Não repita as perguntas do roteiro fixo abaixo (gerais e por atividade); acrescente só o que é próprio deste caso.
+- Cada pergunta em linguagem simples, para ler ao segurado, com até duas frases; no "motivo", em poucas palavras, o ponto do laudo que ela resolve e a fonte (ex.: "PPP de 2019 diz setor Depósito × CTPS motorista").
+- No máximo 8 perguntas por vínculo e 5 gerais; só as que mudam a conclusão. Vínculo sem pergunta específica: lista vazia.
+- Respeite as decisões do perito registradas no caso (datas adotadas, vínculos excluídos, dados dispensados): não pergunte sobre elas.
+- Use o rótulo do vínculo exatamente como na lista (V1, V2…).
+
+RESPONDA SOMENTE com um JSON:
+{"vinculos": [{"vinculo": "V1", "perguntas": [{"pergunta": "", "motivo": ""}]}], "gerais": [{"pergunta": "", "motivo": ""}]}
+
+ROTEIRO FIXO (não repetir):
+${fixo}
+
+${criterios}
+
+---
+${texto}`;
+}
+
+// resposta do Claude → { em, itens: [{ id, v, texto, motivo }] } (v = 'V1'…, ou '' para as gerais)
+export function lerPerguntasClaude(json) {
+  const o = typeof json === 'string' ? JSON.parse(json) : json;
+  const itens = [];
+  let n = 0;
+  for (const g of o.gerais || []) if (v(g.pergunta)) itens.push({ id: `cl-${++n}`, v: '', texto: v(g.pergunta), motivo: v(g.motivo) });
+  for (const bloco of o.vinculos || []) {
+    const rot = (v(bloco.vinculo).match(/V\d+/i) || [''])[0].toUpperCase();
+    for (const g of bloco.perguntas || []) if (v(g.pergunta)) itens.push({ id: `cl-${++n}`, v: rot, texto: v(g.pergunta), motivo: v(g.motivo) });
+  }
+  return { em: new Date().toISOString(), itens };
+}

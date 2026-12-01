@@ -38,6 +38,7 @@ export function Documentos({ rec, modo = 'laudo' }) {
   const [nPend, setNPend] = useState(null);
   const nMed = useLive(async () => (await db.records.where('[caseId+kind]').equals([rec.id, 'medicao']).toArray()).filter((r) => !r.deleted && ['lavg', 'nen', 'aren', 'vdv', 'tbn', 'valor', 'dose'].some((k) => String(r.data[k] ?? '').trim())).length, [rec.id], 0);
   const c = rec.data;
+  const temParadigma = useLive(async () => (await db.records.where('[caseId+kind]').equals([rec.id, 'periodo']).toArray()).some((r) => !r.deleted && (r.data.paradigmaRuido || r.data.paradigmaVibracao)), [rec.id], false);
 
   const perfil = useLive(async () => ({ ...PERFIL_PADRAO, ...((await db.records.get(PERFIL_ID)) || { data: {} }).data }), [], PERFIL_PADRAO);
   const contas = contasDoPerfil(perfil);
@@ -132,6 +133,11 @@ export function Documentos({ rec, modo = 'laudo' }) {
         <PassoLaudo n={++n} titulo="Conferir o documento" dica="O que ainda sairia em amarelo no Word, agrupado, com o lugar onde completar.">
           {principais.map((d) => <ConferirAmarelo rec={rec} d={d} rotulo={principais.length > 1 ? d.titulo : ''} />)}
         </PassoLaudo>
+        {(nMed > 0 || temParadigma) && (
+          <PassoLaudo n={++n} titulo="Memória de cálculo (Excel)" dica="Planilha com as fórmulas nas células (NEN, dose, aren e VDVR normalizados, IBUTG), para anexar ao documento ou enviar a quem pedir a conferência dos cálculos.">
+            <MemoriaExcel rec={rec} />
+          </PassoLaudo>
+        )}
         <PassoLaudo n={++n} titulo={c.tipoAtuacao === 'Extrajudicial' ? 'Entregar ao contratante' : ehAssistenteTecnico(c) ? 'Protocolar o parecer' : 'Protocolar o laudo'} ok={!!(ehAssistenteTecnico(c) ? c.parecerAtData : c.laudoData)}
           status={(ehAssistenteTecnico(c) ? c.parecerAtData : c.laudoData) ? `${c.tipoAtuacao === 'Extrajudicial' ? 'entregue' : 'protocolado'} em ${String(ehAssistenteTecnico(c) ? c.parecerAtData : c.laudoData).split('-').reverse().join('/')}` : ''}
           dica={c.tipoAtuacao === 'Extrajudicial' ? 'Depois de enviar o documento assinado: registre a entrega (a fase vai para "Concluído").' : 'Depois de protocolar: registre a data e o evento (a fase vai para "Aguardando manifestação / esclarecimentos").'}>
@@ -1078,6 +1084,28 @@ function ColarRespostas({ rec }) {
       </label>
       <div class="linha-botoes"><button type="button" disabled={!txt.trim()} onClick={aplicar}>Ler e aplicar as respostas</button></div>
       {msg && <p class={msg.startsWith('✓') ? 'ok-msg' : 'erro-msg'}>{msg}</p>}
+    </div>
+  );
+}
+
+
+// memória de cálculo em Excel: as mesmas contas dos quadros do laudo, com as fórmulas visíveis
+function MemoriaExcel({ rec }) {
+  const [ocupado, setOcupado] = useState(false);
+  const [msg, setMsg] = useState('');
+  const gerar = async () => {
+    gravarTudoAgora(); setOcupado(true); setMsg('');
+    try {
+      const { memoriaDeCalculo } = await import('../memoriaCalculo.js');
+      const r = await memoriaDeCalculo(rec.id);
+      baixarArquivo(r.blob, r.nome);
+      setMsg(`✓ ${r.nome} baixada – abas: ${r.abas.join(', ')}.`);
+    } catch (e) { setMsg(`Não foi possível gerar: ${e.message}`); } finally { setOcupado(false); }
+  };
+  return (
+    <div class="linha-botoes">
+      <button type="button" class="sec" disabled={ocupado} onClick={gerar}>{ocupado ? 'Gerando…' : '⬇ Baixar a memória de cálculo (.xlsx)'}</button>
+      {msg && <small class={msg.startsWith('✓') ? 'ok-msg' : 'erro-msg'}>{msg}</small>}
     </div>
   );
 }

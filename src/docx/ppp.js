@@ -28,7 +28,6 @@ const numeroCa = (t) => { const m = v(t).match(/\b(?:CA\s*n?[ºo°.]?\s*)?(\d{3,
 const sn = (t) => (/^(Sim|Não)$/.test(v(t)) ? v(t) : '');
 const dia = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 // "10/01/2022" ou "2022-01-10" → ISO
-const isoData = (t) => { const x = v(t); if (/^\d{4}-\d{2}-\d{2}$/.test(x)) return x; const m = x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };
 // marcos do preenchimento (art. 281, § 4º-A, da IN 128/2022, red. IN 170/2024): EPC dispensado até 13/10/1996; EPI, até 02/12/1998; código GFIP, até 31/12/1998
 const MARCOS_PPP = ['1996-10-13', '1998-12-02'];
 function partirNosMarcos(ini, fim, extra = [], marcosEpi = true) {
@@ -47,14 +46,14 @@ function juntarIguais(linhas) {
   }
   return out.map((l) => [`${dataBR(l[8])} a ${fimTxt(l[10], l[9])}`, ...l.slice(1, 8)]);
 }
-// PPP em papel do empregado, do avulso e do cooperado: períodos até 31/12/2022; a partir de 01/01/2023, o PPP é o
-// eletrônico (S-2240 do eSocial). Emitente que entrou no eSocial SST depois disso: o papel vai até a véspera da entrada
+// PPP em papel do empregado (CLT), do avulso e do cooperado: períodos até 31/12/2022, sempre; a partir de 01/01/2023, o
+// PPP é o eletrônico (S-2240 do eSocial). Contribuinte individual: sem corte – o vínculo em aberto vai até a data de
+// emissão do laudo (fimNaEmissao)
 export function corteEsocial(c, r) {
   // sem categoria informada: vínculo de CTPS (empregado), o caso mais comum
   const cat = categoriaDoVinculo(r);
   if (cat && !/Empregado|Avulso|cooperad/i.test(cat)) return '';
-  const ini = isoData(c.esocialSst);
-  return ini && ini > '2023-01-01' ? dia(ini, -1) : '2022-12-31';
+  return '2022-12-31';
 }
 
 // vínculos que entram no PPP: a cooperativa emite só os períodos de cooperado; empresa e segurado, todos

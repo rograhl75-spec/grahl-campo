@@ -186,7 +186,17 @@ export const CAMPOS_HONORARIOS = [
   ['honorariosItem', 'Item do despacho que fixou os honorários (ex.: "item 1.2")', 'text'],
   ['honorariosFixados', 'Valor fixado (R$)', 'text'],
   ['honorariosTabela', 'Valor máximo da tabela (R$) – ex.: 362,00', 'text'],
-  ['honorariosMultiplicador', 'Majoração pedida (vezes o máximo da tabela)', 'select', ['2', '3']],
+  ['honorariosAjg', 'Parte com justiça gratuita (AJG)? Em branco: Sim na Justiça Federal e na competência delegada', 'select', ['Sim', 'Não']],
+  ['honorariosMultiplicador', 'Majoração pedida (vezes o máximo da tabela) – só com AJG', 'select', ['2', '3']],
+  ['honHorasAnalise', 'Horas – análise dos autos e planejamento', 'text'],
+  ['honHorasDeslocamento', 'Horas – deslocamento (ida e volta)', 'text'],
+  ['honHorasDiligencia', 'Horas – diligência, vistoria e avaliações', 'text'],
+  ['honHorasLaudo', 'Horas – laudo e respostas aos quesitos', 'text'],
+  ['honValorHora', 'Valor da hora técnica (R$)', 'text'],
+  ['honKm', 'Distância percorrida, ida e volta (km)', 'text'],
+  ['honValorKm', 'Valor por km (R$) – combustível e uso do veículo', 'text'],
+  ['honOutrasDespesas', 'Outras despesas (R$) – pedágio, hospedagem, alimentação', 'text'],
+  ['honDespesasDescricao', 'Quais são as outras despesas', 'text'],
   ['foraDomicilio', 'Perícia fora do meu domicílio profissional?', 'select', ['Sim', 'Não']],
   ['similaridade', 'Perícia por similaridade (empresa paradigma)?', 'select', ['Sim', 'Não']],
   ['empresaOriginal', 'Empregadora original (quando por similaridade)', 'text'],
@@ -384,7 +394,6 @@ export const CAMPOS_PPP = [
   ['pppObs', 'Observações do PPP', 'area'],
   ['docsEmpresa', 'Documentos ambientais da empresa (PGR, LTCAT, PCMSO)', 'select', DOCS_EMPRESA],
   ['fotosAutoria', 'Autoria das fotos (fonte das figuras)', 'select', AUTORIA_FOTOS],
-  ['esocialSst', 'Início do eSocial SST do emitente – só se for depois de 01/01/2023 (o PPP em papel cobre os períodos até 31/12/2022)', 'date'],
 ];
 
 // Agentes avaliados no LTCAT (biológicos, químicos e físicos sem medição), com o resultado por época:

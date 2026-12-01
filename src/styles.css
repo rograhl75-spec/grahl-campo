@@ -542,3 +542,6 @@ details.secao-etapa > .importar-fotos { border: 0; background: var(--cartao); bo
   .hon-cartoes td { border: 0; padding: 3px 0; text-align: left !important; }
   .hon-cartoes td[data-l]:not([data-l=""])::before { content: attr(data-l) ": "; font-weight: 600; color: var(--suave); font-size: .8rem; }
 }
+.grupo-perguntas { border-bottom: 1px solid #EADFC2; padding: 4px 0; }
+.grupo-perguntas > summary { cursor: pointer; padding: 4px 0; list-style-position: inside; }
+.grupo-perguntas .falta-item { margin-left: 6px; }

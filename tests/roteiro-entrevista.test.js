@@ -37,3 +37,15 @@ describe('perguntas específicas pelo Claude', () => {
     expect(r.itens.map((x) => [x.v, x.texto])).toEqual([['', 'Tem a certidão histórica do CRF?'], ['V1', 'O livro registrava tudo?']]);
   });
 });
+
+describe('profissão do caso', () => {
+  it('"receita médica" não faz do farmacêutico um médico; palavra-chave sem acento e sem gênero', async () => {
+    const { profissaoDoCaso, PROFISSOES } = await import('../src/data/profissoes.js');
+    const { profissaoDoRegistro } = await import('../src/basesUsuario.js');
+    const pers = [{ data: { cargo: 'FARMACEUTICA', atividades: 'aviava receita médica, aplicava injeções' } }];
+    expect(profissaoDoCaso({}, pers)?.nome || '').not.toBe('Médico');
+    PROFISSOES.push(profissaoDoRegistro({ id: 'u1', data: { nome: 'Farmacêutico', palavrasChave: 'Farmacêutico, drogaria' } }));
+    expect(profissaoDoCaso({}, pers)?.nome).toBe('Farmacêutico');
+    PROFISSOES.pop();
+  });
+});

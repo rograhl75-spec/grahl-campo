@@ -316,7 +316,8 @@ export const PROFISSOES = [
   {
     id: 'medico',
     nome: 'Médico',
-    re: /\bm[eé]dic[oa]\b/i,
+    // "receita médica", "prescrição médica", "atestado médico" não indicam a profissão
+    re: /(?<!receita |prescri[çc][ãa]o |receitu[aá]rio |atestado |consulta |indica[çc][ãa]o |orienta[çc][ãa]o |encaminhamento )\bm[eé]dic[oa]\b/i,
     cbo: '2251',
     cboNome: 'Médico (conferir a especialidade na CBO)',
     profissiografia: 'Atendimento clínico de pacientes, exame físico, procedimentos e prescrição, com contato direto e habitual com pacientes, sangue, secreções e materiais contaminados.',
@@ -367,8 +368,17 @@ const v = (x) => (x === undefined || x === null ? '' : String(x).trim());
 // profissão do caso: a escolhida no cadastro ou a reconhecida pelo cargo / funções
 export function profissaoDoCaso(c = {}, periodos = []) {
   if (v(c.profissao)) return PROFISSOES.find((p) => p.id === c.profissao || p.nome === c.profissao) || null;
+  // o cargo pesa mais que as atividades; as profissões do signatário vêm antes das do app; sem diferença de acento
+  const semAc = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const ordem = [...PROFISSOES.filter((p) => p.usuario), ...PROFISSOES.filter((p) => !p.usuario)];
+  const cargos = periodos.map((r) => `${(r.data || r).cargo || ''} ${(r.data || r).funcao || ''}`).map(v).join(' ');
   const t = [c.funcoes, c.atividadesAlegadas, ...periodos.map((r) => `${(r.data || r).cargo || ''} ${(r.data || r).atividades || ''}`)].map(v).join(' ');
-  return PROFISSOES.find((p) => p.re.test(t)) || null;
+  for (const txt of [cargos, t]) {
+    if (!txt.trim()) continue;
+    const p = ordem.find((x) => x.re.test(txt) || x.re.test(semAc(txt)));
+    if (p) return p;
+  }
+  return null;
 }
 
 // referência da profissão para a instrução do Claude (critérios do signatário)

@@ -447,9 +447,10 @@ export function quadroRecomendacoes(d, dados) {
 }
 
 // ---------------- Dados para o PPP em papel, períodos anteriores ao eSocial (E2) ----------------
-const TECNICA = (m) => {
+const TECNICA = (m, r) => {
   const a = m.data.agente || '';
-  if (a === 'Ruído') return fatorQ(m) === 3 ? 'NHO-01 (dosimetria, q = 3)' : 'NR-15, Anexo 1 (dosimetria, q = 5)';
+  // técnica pelo Manual de Aposentadoria Especial: NR-15, Anexo 1 até 18/11/2003; NHO-01 a partir de 19/11/2003 (sem "dosimetria")
+  if (a === 'Ruído') return fatorQ(m) === 3 ? '[[refazer com q = 5]]' : String(r?.data?.fim || '9999') <= '2003-11-18' ? 'NR-15, Anexo 1' : 'NHO-01';
   if (/Calor/.test(a)) return 'NHO-06';
   if (/corpo inteiro/.test(a)) return 'NHO-09';
   if (/mãos e braços/.test(a)) return 'NHO-10';
@@ -481,7 +482,7 @@ export function quadroDadosPPP(d, dados) {
     for (const m of ms) {
       const tipo = m.data.agente === 'Agente químico' ? 'Q' : 'F';
       const fator = m.data.agente === 'Agente químico' ? (m.data.descricao || (agenteDaMedicao(m, dados) || { data: {} }).data.nome || 'Agente químico') : m.data.agente;
-      linhas.push([per, tipo, fator, INTENS(m, dados), TECNICA(m), '[[S/N]]', r.data.inicio && r.data.inicio < '1998-12-03' ? 'Não se aplica (antes de 03/12/1998)' : '[[S/N – CA]]']);
+      linhas.push([per, tipo, fator, INTENS(m, dados), TECNICA(m, r), '[[S/N]]', r.data.inicio && r.data.inicio < '1998-12-03' ? 'Não se aplica (antes de 03/12/1998)' : '[[S/N – CA]]']);
     }
   }
   d.quadro('Dados para o PPP – exposição a fatores de risco', [['Período', 'Tipo', 'Fator de risco', 'Intensidade / concentração', 'Técnica utilizada', 'EPC eficaz', 'EPI eficaz (CA)'],

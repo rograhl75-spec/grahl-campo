@@ -50,6 +50,18 @@ export function Honorarios() {
         </div>
         {msg && <p class="ok-msg">{msg}</p>}
       </section>
+      {linhas.some((x) => x.alerta) && (
+        <section class="painel aviso-prazos">
+          <h2>💰 O que pedir ou conferir</h2>
+          {linhas.filter((x) => x.alerta).sort((a, b) => (a.acao === 'pedir' ? 0 : 1) - (b.acao === 'pedir' ? 0 : 1)).map((x) => (
+            <a class={`agenda-item ${x.acao === 'pedir' ? 'vencido' : 'urgente'}`} href={`#/caso/${encodeURIComponent(x.id)}/peticoes`} key={x.id}>
+              <div class="agenda-data"><b>{x.acao === 'pedir' ? 'Pedir' : 'Conferir'}</b><small>{reais(x.saldo)}</small></div>
+              <div class="agenda-info"><div><b>{x.alerta}</b></div><div class="agenda-nome">{x.partes} · {x.numero}</div></div>
+            </a>
+          ))}
+          <p class="dica">"Pedir" abre as petições do caso: use "Pagamento dos honorários". Registre as datas (sentença, trânsito, requisição) no caso, em Honorários e despacho → Recebimento, ou toque em "🔎 investigar nos autos".</p>
+        </section>
+      )}
 
       {!linhas.length && <p class="vazio grande">Nenhuma perícia judicial com honorários a receber.</p>}
       {SISTEMAS.map(([k, rot, cls]) => {
@@ -77,7 +89,7 @@ export function Honorarios() {
                       {x.adiantamento ? <><br /><small class="suave">adiant. {reais(x.adiantamento)}</small></> : null}</td>
                     <td data-l="Recebido" class="num">{reais(x.recebido)}</td>
                     <td data-l="A receber" class="num"><b>{reais(x.saldo)}</b></td>
-                    <td data-l="Situação"><span class={`hon-sit ${CLS_SIT[x.situacao] || ''}`}>{x.situacao}</span></td>
+                    <td data-l="Situação"><span class={`hon-sit ${CLS_SIT[x.situacao] || ''}`}>{x.situacao}</span>{x.etapa && <><br /><small class={x.alerta ? 'alerta-txt' : 'suave'}>{x.alerta ? '⚠ ' : ''}{x.etapa}</small></>}</td>
                     <td data-l="Dias" class={`num ${x.dias > 180 ? 'alerta-txt' : x.dias > 90 ? 'aviso-txt' : ''}`}>{x.dias ?? (x.futuraDiligencia ? <small class="suave">diligência {dataBR(x.futuraDiligencia)}</small> : '—')}</td>
                     <td data-l="Conferido">{x.conferidoEm ? dataBR(x.conferidoEm) : <span class="suave">—</span>}</td>
                   </tr>
@@ -90,7 +102,7 @@ export function Honorarios() {
           </section>
         );
       })}
-      <p class="dica">Registre o que o tribunal pagou em cada caso: 1. Autos → Honorários e despacho → "Recebimento". "Dias" = desde a entrega do laudo (ou a diligência, sem laudo entregue).</p>
+      <p class="dica">Registre o andamento (sentença, trânsito, requisição) e o que o tribunal pagou em cada caso: 1. Autos → Honorários e despacho → "Recebimento". "Dias" = desde a entrega do laudo (ou a diligência, sem laudo entregue).</p>
     </div>
   );
 }

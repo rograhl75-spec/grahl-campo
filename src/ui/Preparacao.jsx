@@ -114,12 +114,15 @@ export function Preparacao({ rec, dadosDoCaso = null }) {
       <ArquivoDoProcesso rec={rec} />
       <ImportarIA rec={rec} abertoInicial={vazio} />
       <h2 class="largo subtitulo-etapa">Conferência dos dados extraídos</h2>
+      <p class="dica largo">Confira cada bloco depois da extração e corrija o que o Claude leu errado antes de ir ao Campo; o que estiver certo, deixe como está.</p>
       {dadosDoCaso}
-      <details class="secao-etapa largo"><summary><b>Procurar dados repetidos</b> <small class="dica">depois de uma segunda extração dos autos</small></summary><Duplicados rec={rec} /></details>
+      <details class="secao-etapa largo"><summary><b>Procurar dados repetidos</b> <small class="dica">depois de uma segunda extração {extraJ ? 'dos documentos' : 'dos autos'}</small></summary><Duplicados rec={rec} /></details>
       <section class="bloco largo">
         <h3>{extraJ ? 'Síntese do caso' : 'Síntese dos autos'}</h3>
+        <p class="dica">Em poucas linhas: funções, agentes alegados e o que precisa ser respondido. Isto orienta a {extraJ ? 'vistoria' : 'diligência'} e a redação.</p>
         <CamposCompactos rec={rec} campos={sintese} sempre={['funcoes', 'agentesAlegados', 'pedidos']} />
       </section>
+      <p class="dica largo">Contratos / períodos: um por vínculo (empresa, datas e cargo), conferidos com a CTPS e o CNIS; tudo o que for avaliado se refere a eles.</p>
       <RecordList kind="periodo" largo caseId={rec.id} campos={CAMPOS_PERIODO} titulo="Contratos / períodos" novo="Adicionar período"
         resumo={(r) => [r.data.empresa, r.data.inicio && `${dataBR(r.data.inicio)} a ${r.data.fim ? dataBR(r.data.fim) : 'atual'}`, r.data.cargo,
           (r.data.paradigmaRuido || r.data.paradigmaVibracao) && `paradigmas ${[r.data.paradigmaRuido, r.data.paradigmaVibracao].filter(Boolean).join('/')}`].filter(Boolean).join(' · ')}
@@ -144,12 +147,13 @@ export function Preparacao({ rec, dadosDoCaso = null }) {
       <IncluirRepresentativo rec={rec} />
       <PesquisarFds rec={rec} />
       </details>
+      <p class="dica largo">Documentos técnicos (PPP, LTCAT, PPRA/PGR, laudos) e fichas de EPI: os que você recebeu entram no quadro de documentos analisados e na análise do EPI do documento.</p>
       <RecordList kind="documento" largo caseId={rec.id} campos={CAMPOS_DOC} titulo="Documentos técnicos analisados" novo="Adicionar documento" limite={5}
         resumo={(r) => [r.data.tipo, r.data.identificacao].filter(Boolean).join(' – ')} />
       <RecordList kind="epi" largo caseId={rec.id} campos={CAMPOS_EPI} titulo="Ficha de EPIs" novo="Adicionar EPI" compacto
         resumo={(r) => [r.data.descricao, r.data.ca && `CA ${r.data.ca}`, r.data.dataEntrega].filter(Boolean).join(' · ')} />
       <details class="secao-etapa largo" open={planejado}>
-        <summary><b>Planejamento da diligência e análise dos EPIs</b> <small class="dica">roteiro da vistoria, documentos a solicitar, equipamentos a levar</small></summary>
+        <summary><b>Planejamento da {extraJ ? 'vistoria' : 'diligência'} e análise dos EPIs</b> <small class="dica">roteiro da vistoria, documentos a solicitar, equipamentos a levar</small></summary>
         <div class="bloco">
           <TF rec={rec} k="roteiro" label="Roteiro da vistoria / documentos a solicitar" area rows={5} />
           <TF rec={rec} k="analiseEpi" label="Análise crítica dos EPIs (fichas, CA, periodicidade)" area />
@@ -206,8 +210,8 @@ function ArquivoDoProcesso({ rec }) {
   const mb = (n) => `${(n / 1048576).toFixed(1).replace('.', ',')} MB`;
   return (
     <section class="bloco largo passo-etapa">
-      <h3><span class="num-passo">A</span> Arquivo do processo (PDF)</h3>
-      <p class="dica">Guarde aqui o PDF completo dos autos (pode ser mais de um arquivo). Ele fica no caso, para abrir no tablet ou no PC e anexar no Claude.</p>
+      <h3><span class="num-passo">A</span> {rec.data.tipoAtuacao === 'Extrajudicial' ? 'Documentos recebidos (PDF)' : 'Arquivo do processo (PDF)'}</h3>
+      <p class="dica">{rec.data.tipoAtuacao === 'Extrajudicial' ? 'Guarde aqui os documentos do segurado ou da empresa (CTPS, CNIS, PPP, laudos, contrato social, alvarás), em um ou mais PDFs. Eles ficam no caso e vão ao Claude na extração e na redação.' : 'Guarde aqui o PDF completo dos autos (pode ser mais de um arquivo). Ele fica no caso, para abrir no tablet ou no PC e anexar no Claude.'}</p>
       {lista.map((r) => (
         <div class="linha-arquivo">
           <span><Icone nome="doc" /> {r.data.nome} <small>({mb(r.data.tamanho || 0)}{r.data.soLocal ? (r.aqui ? ' · só neste aparelho' : ' · está só no aparelho em que foi anexado – anexe de novo aqui para usar') : ''})</small></span>
@@ -251,7 +255,7 @@ function ImportarIA({ rec, abertoInicial = false }) {
     return (
       <section class="bloco largo destaque passo-etapa">
         <div class="linha-botoes entre">
-          <div><b class="titulo-passo"><span class="num-passo">B</span> Extrair os dados dos autos com o Claude</b><br /><small>Já feito? Os dados estão abaixo para conferir. Pode repetir a extração quando chegarem novos documentos.</small></div>
+          <div><b class="titulo-passo"><span class="num-passo">B</span> Extrair os dados {rec.data.tipoAtuacao === 'Extrajudicial' ? 'dos documentos' : 'dos autos'} com o Claude</b><br /><small>Já feito? Os dados estão abaixo para conferir. Pode repetir a extração quando chegarem novos documentos.</small></div>
           <button type="button" onClick={() => setAberto(true)}>Abrir</button>
         </div>
       </section>
@@ -259,8 +263,8 @@ function ImportarIA({ rec, abertoInicial = false }) {
   }
   return (
     <section class="bloco largo destaque passo-etapa">
-      <h3><span class="num-passo">B</span> Extrair os dados dos autos com o Claude</h3>
-      <p class="dica">O Claude lê os autos (item A) e preenche os dados do caso, a síntese, os vínculos, os documentos, os EPIs e os quesitos. Se o processo já tiver laudo ou diligência, preenche também o campo (diligência, postos e medições), as respostas e a fase. Você confere a prévia e aplica; o que você já preencheu não muda, a menos que marque "substituir".</p>
+      <h3><span class="num-passo">B</span> Extrair os dados {rec.data.tipoAtuacao === 'Extrajudicial' ? 'dos documentos' : 'dos autos'} com o Claude</h3>
+      <p class="dica">O Claude lê {rec.data.tipoAtuacao === 'Extrajudicial' ? 'os documentos' : 'os autos'} (item A) e preenche os dados do caso, a síntese, os vínculos, os documentos, os EPIs e os quesitos. Se o processo já tiver laudo ou diligência, preenche também o campo (diligência, postos e medições), as respostas e a fase. Você confere a prévia e aplica; o que você já preencheu não muda, a menos que marque "substituir".</p>
       <label class="campo"><span class="rotulo">Situação (escolhida pelo tipo do caso; pode trocar)</span>
         <select value={situacao} onChange={(e) => setSituacao(e.currentTarget.value)}>
           {SITUACOES.map((x) => <option value={x.id}>{x.titulo}</option>)}
@@ -458,7 +462,7 @@ function MedicoesDosAutos({ rec }) {
       {dosAutos.length > 0 && <ul class="lista-curta">{dosAutos.map((p) => <li><b>{rotuloParadigma(p)}</b> – Lavg {p.data.lavg || '—'} · arep {p.data.arep || p.data.arenLaudo || '—'} · VDVR {p.data.vdvrLaudo || '—'} · {citacaoDe(p)}{/não usar/i.test(p.data.situacao || '') ? ' (NÃO USAR)' : ''}</li>)}</ul>}
       <BotaoClaudeDireto rotulo="Extrair as medições dos laudos dos autos" sec instrucao={PROMPT_LAUDOS_DOS_AUTOS} anexos={async () => {
         const a = await anexosDosAutos(rec.id);
-        if (!a.length) throw new Error('Anexe primeiro o PDF dos autos na etapa 1. Autos, item A.');
+        if (!a.length) throw new Error(rec.data.tipoAtuacao === 'Extrajudicial' ? 'Anexe primeiro os documentos (PDF) na etapa 1. Documentos, item A.' : 'Anexe primeiro o PDF dos autos na etapa 1. Autos, item A.');
         return a;
       }} onResposta={(t) => { try { const l = lerJsonVeiculos(t); setPrevia(l); setMsg(''); return `${l.length} medição(ões) encontrada(s): confira a prévia e inclua.`; } catch (e) { setPrevia(null); return `Erro ao ler a resposta: ${e.message}`; } }} />
       {previa && (

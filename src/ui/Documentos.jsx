@@ -21,7 +21,7 @@ import { importarWordDoLaudo } from '../docx/importarWord.js';
 import { ultimaRedacao, guardarRedacao, desfazerRedacao, promptAplicarCorrecoes, lerTrocas, aplicarTrocas, redacoesDoCaso, restaurarVersao, guardarAuditoria, lerAuditoria, slugDoc, guardarWordFinal, wordsFinais, wordFinalDesatualizado } from '../redacao.js';
 import { textoDoCaso } from '../aiimport.js';
 import { gravarTudoAgora, salvar, TF, Sel } from './fields.jsx';
-import { FORMAS_PAGAMENTO, localVistoria, finalidadeArtDoCaso, rotuloArt } from '../schema.js';
+import { FORMAS_PAGAMENTO, localVistoria, finalidadeArtDoCaso, rotuloArt, ajustarEtapas, nomeEtapa, ehAssistenteTecnico, ehAcidente, ehParecerTecnico } from '../schema.js';
 import { db } from '../db.js';
 import { PERFIL_ID, contasDoPerfil, PERFIL_PADRAO, ehSimilaridade, empresaDoDespacho } from '../docx/base.js';
 import { useLive } from './hooks.js';
@@ -99,7 +99,7 @@ export function Documentos({ rec, modo = 'laudo' }) {
 
   const temTexto = useLive(async () => (await redacoesDoCaso(rec.id)).some((r) => !String(r.data.doc || '').startsWith('peticao:')), [rec.id], false);
   if (modo === 'laudo') {
-    if (!principais.length) return <p class="vazio">Nenhum laudo ou parecer para este tipo de caso. Confira o tipo e a sua atuação em 1. Autos → Dados do caso.</p>;
+    if (!principais.length) return <p class="vazio">Nenhum laudo ou parecer para este tipo de caso. Confira o tipo e a sua atuação em {nomeEtapa('autos', rec.data)} → Dados do caso.</p>;
     let n = 0;
     return (
       <div class="docs etapa-laudo">
@@ -118,10 +118,10 @@ export function Documentos({ rec, modo = 'laudo' }) {
           </PassoLaudo>
         )}
         <PassoLaudo n={++n} titulo={principais.length > 1 ? 'Redigir os documentos' : `Redigir – ${principais[0].titulo}`} ok={temTexto}
-          status={temTexto ? 'texto redigido e guardado' : ''} dica="Uma vez por documento: o Claude lê os autos e redige; o texto fica guardado para auditar e corrigir no passo seguinte.">
+          status={temTexto ? 'texto redigido e guardado' : ''} dica={`Uma vez por documento: o Claude lê ${c.tipoAtuacao === 'Extrajudicial' ? 'os documentos' : 'os autos'} e redige; o texto fica guardado para auditar e corrigir no passo seguinte.`}>
           {principais.map((d) => <CartaoDoc d={d} principal embutido={principais.length === 1} {...props} />)}
           <ModoManual>
-            <p class="dica">1. Copie o caso, cole no claude.ai com os autos anexados. 2. Cole a resposta do Claude abaixo e gere o Word no timbrado.</p>
+            <p class="dica">1. Copie o caso, cole no claude.ai com {c.tipoAtuacao === 'Extrajudicial' ? 'os documentos' : 'os autos'} anexados. 2. Cole a resposta do Claude abaixo e gere o Word no timbrado.</p>
             <div class="linha-botoes">{principais.filter((d) => d.redacao).map((d) => <BotaoClaude rec={rec} tipo={d.redacao} rotulo={principais.length > 1 ? `Copiar – ${d.titulo}` : 'Copiar o caso para o claude.ai'} soCopiar />)}</div>
             <MontarDoClaude rec={rec} />
           </ModoManual>
@@ -132,19 +132,19 @@ export function Documentos({ rec, modo = 'laudo' }) {
         <PassoLaudo n={++n} titulo="Conferir o documento" dica="O que ainda sairia em amarelo no Word, agrupado, com o lugar onde completar.">
           {principais.map((d) => <ConferirAmarelo rec={rec} d={d} rotulo={principais.length > 1 ? d.titulo : ''} />)}
         </PassoLaudo>
-        <PassoLaudo n={++n} titulo={c.tipoAtuacao === 'Extrajudicial' ? 'Entregar ao contratante' : 'Protocolar o laudo'} ok={!!c.laudoData}
-          status={c.laudoData ? `entregue em ${String(c.laudoData).split('-').reverse().join('/')}` : ''}
+        <PassoLaudo n={++n} titulo={c.tipoAtuacao === 'Extrajudicial' ? 'Entregar ao contratante' : ehAssistenteTecnico(c) ? 'Protocolar o parecer' : 'Protocolar o laudo'} ok={!!(ehAssistenteTecnico(c) ? c.parecerAtData : c.laudoData)}
+          status={(ehAssistenteTecnico(c) ? c.parecerAtData : c.laudoData) ? `${c.tipoAtuacao === 'Extrajudicial' ? 'entregue' : 'protocolado'} em ${String(ehAssistenteTecnico(c) ? c.parecerAtData : c.laudoData).split('-').reverse().join('/')}` : ''}
           dica={c.tipoAtuacao === 'Extrajudicial' ? 'Depois de enviar o documento assinado: registre a entrega (a fase vai para "Concluído").' : 'Depois de protocolar: registre a data e o evento (a fase vai para "Aguardando manifestação / esclarecimentos").'}>
           <LaudoEntregue rec={rec} />
         </PassoLaudo>
         <details class="secao-etapa depois-concluido">
-          <summary><b>Depois de concluído</b> <small class="dica">levar para a base técnica · mesmo laudo para outro segurado</small></summary>
+          <summary><b>Depois de concluído</b> <small class="dica">levar para a base técnica{!ehAssistenteTecnico(c) && !ehAcidente(c) ? ' · mesmo laudo para outro segurado' : ''}</small></summary>
           <PassoLaudo n="·" titulo="Levar para a base técnica" dica="O veículo ou o posto medido, a ficha da profissão e as notas normativas ficam para os próximos casos.">
             <LevarParaBase rec={rec} />
           </PassoLaudo>
-          <PassoLaudo n="·" titulo="Mesmo laudo para outro segurado" dica="Ex.: o outro sócio da mesma empresa. Copia vistoria, postos, medições, fotos, produtos, agentes, documentos e o texto revisado para um caso novo, sem os dados pessoais do segurado.">
+          {!ehAssistenteTecnico(c) && !ehAcidente(c) && <PassoLaudo n="·" titulo="Mesmo laudo para outro segurado" dica="Ex.: o outro sócio da mesma empresa. Copia vistoria, postos, medições, fotos, produtos, agentes, documentos e o texto revisado para um caso novo, sem os dados pessoais do segurado.">
             <button type="button" class="sec" disabled={!!ocupado} onClick={duplicar}>{ocupado === 'dup' ? 'Duplicando…' : 'Duplicar para outro segurado'}</button>
-          </PassoLaudo>
+          </PassoLaudo>}
         </details>
         {msg && <p class="ok-msg aviso-fixo">{msg}</p>}
       </div>
@@ -165,6 +165,7 @@ export function Documentos({ rec, modo = 'laudo' }) {
       {outrosDoCaso.length > 0 && (
         <details class="secao-etapa">
           <summary><b>Outros documentos do caso</b> <small class="dica">{outrosDoCaso.map((d) => d.titulo).join(' · ')}</small></summary>
+          <p class="dica">Documentos de apoio: antes da {c.tipoAtuacao === 'Extrajudicial' ? 'vistoria' : 'diligência'}, imprima o termo de presença e o roteiro; depois, gere o registro e o relatório fotográfico, se precisar.</p>
           <div class="grade-docs">{outrosDoCaso.map((d) => <CartaoDoc d={d} {...props} />)}</div>
         </details>
       )}
@@ -233,7 +234,8 @@ function CartaoPeticoes({ lista, ...props }) {
   const escolher = (id) => salvar(rec.id, 'peticaoSel', id);
   return (
     <section class="bloco largo doc-peticoes">
-      <h3>Petições</h3>
+      <h3>{c.tipoAtuacao === 'Extrajudicial' ? 'Proposta e documentos' : 'Petições'}</h3>
+      <p class="dica">{c.tipoAtuacao === 'Extrajudicial' ? 'Escolha o documento (proposta de serviços, relatórios), gere o Word e envie ao contratante.' : 'Escolha a petição sugerida para a fase do caso (ou "Outra", redigida pelo Claude), gere o Word no timbrado e protocole; depois, marque o prazo como cumprido.'}</p>
       {sugeridas.length > 0 && (
         <div class="chips sugeridas"><small class="dica">Para a fase "{c.fase || 'A preparar'}":</small>
           {sugeridas.map((d) => <button type="button" class={`chip ${sel && sel.id === d.id ? 'ativo' : ''}`} onClick={() => escolher(d.id)}>{d.titulo}{c[`gerado_${d.id}`] ? ' ✓' : ''}</button>)}
@@ -517,8 +519,8 @@ function BotaoClaude({ rec, tipo, rotulo = 'Redigir com o Claude', soDireto = fa
       const r = await aplicarIA(rec.id, dados, { substituir: false, criarPeriodos: false, refazerPendentes: tipo === 'respostasPendentes' });
       avisarAlteracao();
       return tipo === 'respostasPendentes'
-        ? `${r.respostas} resposta(s) refeita(s) com os dados atuais. Confira em 1. Autos → Quesitos; o que ainda faltar continua em amarelo.`
-        : `${r.respostas} resposta(s) preenchida(s) nos quesitos em branco (as já escritas ficaram como estavam). Confira em 1. Autos → Quesitos antes de gerar o laudo.`;
+        ? `${r.respostas} resposta(s) refeita(s) com os dados atuais. Confira em ${nomeEtapa('autos', rec.data)} → Quesitos; o que ainda faltar continua em amarelo.`
+        : `${r.respostas} resposta(s) preenchida(s) nos quesitos em branco (as já escritas ficaram como estavam). Confira em ${nomeEtapa('autos', rec.data)} → Quesitos antes de gerar o laudo.`;
     }
     const doc = await documentoDoClaude(rec.id, t);
     baixarArquivo(doc.blob, doc.nome);
@@ -859,7 +861,7 @@ function PendenciasDoc({ rec, onContagem }) {
   const [itens, setItens] = useState(null);
   const [ver, setVer] = useState(0);
   const [abertos, setAbertos] = useState({});
-  useEffect(() => { let vivo = true; pendenciasDoCaso(rec.id).then((x) => vivo && setItens(x)).catch((e) => vivo && setItens({ erro: e.message })); return () => { vivo = false; }; }, [rec.id, ver]);
+  useEffect(() => { let vivo = true; pendenciasDoCaso(rec.id).then((x) => vivo && setItens(x.map((i) => ({ ...i, titulo: ajustarEtapas(i.titulo, rec.data), explicacao: i.explicacao && ajustarEtapas(i.explicacao, rec.data) })))).catch((e) => vivo && setItens({ erro: e.message })); return () => { vivo = false; }; }, [rec.id, ver]);
   const responder = async (alvo, campo, valor) => { if (alvo) await salvar(alvo, campo, valor); avisarAlteracao(); setVer((v) => v + 1); };
   if (!itens) return <div class="pendencias"><p class="dica">Conferindo as pendências…</p></div>;
   if (itens.erro) return <div class="pendencias"><p class="erro-msg">{itens.erro}</p></div>;
@@ -921,7 +923,7 @@ function ConferirAmarelo({ rec, d, rotulo = '' }) {
             return (
               <details class="pend-secao" open={secoes.length <= 3}>
                 <summary><b>{sec}</b> <span class="contador">{lista.reduce((s, m) => s + m.n, 0)}</span>
-                  {alvo && <> – corrigir em <a href={`#/caso/${encodeURIComponent(rec.id)}/${alvo[1]}`}>{alvo[2]}</a></>}</summary>
+                  {alvo && <> – corrigir em <a href={`#/caso/${encodeURIComponent(rec.id)}/${alvo[1]}`}>{ajustarEtapas(alvo[2], rec.data)}</a></>}</summary>
                 <ul>{lista.map((m) => <li key={m.texto}>{m.n > 1 && <span class="contador">{m.n}×</span>} {m.texto}{m.quesitos?.length ? <small class="dica"> – {m.quesitos.join(', ')}</small> : ''}</li>)}</ul>
               </details>
             );
@@ -1039,17 +1041,20 @@ function LaudoEntregue({ rec }) {
     const pend = (await pendenciasDoCaso(rec.id).catch(() => [])).filter((p) => !p.respondido && p.tipo !== 'aviso').length;
     if ((amarelos || pend) && !(await confirmar(`Ainda há ${[amarelos && `${amarelos} trecho(s) em amarelo no último texto`, pend && `${pend} pendência(s) no app`].filter(Boolean).join(' e ')}. Registrar a entrega mesmo assim?`, { ok: 'Registrar mesmo assim' }))) return;
     const hoje = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-    await updateFields(rec.id, { laudoData: c.laudoData || hoje, dataEmissao: c.dataEmissao || c.laudoData || hoje, fase: extra ? 'Concluído' : 'Aguardando manifestação / esclarecimentos' });
+    // assistente técnico: o protocolo é do parecer (laudoData/laudoRefPerito são do laudo do perito)
+    if (ehAssistenteTecnico(c)) await updateFields(rec.id, { parecerAtData: c.parecerAtData || hoje, dataEmissao: c.dataEmissao || c.parecerAtData || hoje, fase: 'Aguardando manifestação / esclarecimentos' });
+    else await updateFields(rec.id, { laudoData: c.laudoData || hoje, dataEmissao: c.dataEmissao || c.laudoData || hoje, fase: extra ? 'Concluído' : 'Aguardando manifestação / esclarecimentos' });
     avisarAlteracao();
   };
   return (
     <div>
       <div class="linha2">
-        <TF rec={rec} k="laudoData" label={extra ? 'Data da entrega' : 'Data do protocolo'} type="date" />
+        {ehAssistenteTecnico(c) ? <><TF rec={rec} k="parecerAtData" label="Data do protocolo do parecer" type="date" /><TF rec={rec} k="parecerAtRef" label="Evento / ID do parecer nos autos" /></>
+          : <TF rec={rec} k="laudoData" label={extra ? 'Data da entrega' : 'Data do protocolo'} type="date" />}
         <TF rec={rec} k="dataEmissao" label="Data de emissão do laudo (fica fixa: o Word gerado de novo, o PPP e o termo saem com ela)" type="date" />
-        {!extra && <TF rec={rec} k="laudoRefPerito" label="Evento / ID do laudo nos autos" />}
+        {!extra && !ehAssistenteTecnico(c) && <TF rec={rec} k="laudoRefPerito" label="Evento / ID do laudo nos autos" />}
       </div>
-      <div class="linha-botoes"><button type="button" class={c.laudoData ? 'sec' : 'primario'} onClick={registrar}>✓ {extra ? 'Laudo entregue' : 'Laudo protocolado'}{c.laudoData ? ' – atualizar a fase' : ''}</button></div>
+      <div class="linha-botoes"><button type="button" class={(ehAssistenteTecnico(c) ? c.parecerAtData : c.laudoData) ? 'sec' : 'primario'} onClick={registrar}>✓ {extra ? `${ehParecerTecnico(c) ? 'Parecer' : 'Laudo'} entregue` : ehAssistenteTecnico(c) ? 'Parecer protocolado' : 'Laudo protocolado'}{(ehAssistenteTecnico(c) ? c.parecerAtData : c.laudoData) ? ' – atualizar a fase' : ''}</button></div>
     </div>
   );
 }

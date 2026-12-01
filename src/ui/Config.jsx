@@ -2,7 +2,7 @@ import { configGemini, salvarConfigGemini, testarGemini } from '../gemini.js';
 import { useEffect, useState } from 'preact/hooks';
 import { db, getMeta, setMeta, restore } from '../db.js';
 import { onSyncState, parseConfig, iniciarSync, entrar, sair, sincronizarAgora, avisarAlteracao } from '../sync.js';
-import { exportarBackup, importarBackup, baixarArquivo, carimbo } from '../backup.js';
+import { exportarBackup, exportarBackupEmPartes, importarBackup, baixarArquivo, carimbo } from '../backup.js';
 import { migrarDoFirebase, migrarDeZip } from '../migrate.js';
 import { CAMPOS_EQUIP, CAMPOS_PERFIL, CAMPOS_ART, tituloCaso } from '../schema.js';
 import { listarSugestoes, aplicarSugestoes } from '../organizar.js';
@@ -208,8 +208,9 @@ function Backup() {
   const exportar = async () => {
     setOcupado(true); setMsg('');
     try {
-      const r = await exportarBackup();
-      baixarArquivo(r.blob, `GRAHL_Campo_backup_${carimbo()}.zip`);
+      const marca = carimbo();
+      const r = await exportarBackupEmPartes((blob, sufixo) => baixarArquivo(blob, `GRAHL_Campo_backup_${marca}${sufixo}.zip`), setMsg);
+      if (r.partes > 1) { setMsg(`✓ Backup grande (${Math.round(r.tamanho / 1048576)} MB) gerado em ${r.partes} partes: a 1ª com todos os registros e os arquivos gerais, e uma por caso com fotos, PDFs e áudios. Guarde todas; para restaurar, importe cada parte.`); return; }
       setMsg(`✓ Backup gerado: ${r.total} registros, ${r.fotos - r.semArquivo} fotos.${r.anexos ? ` ${r.anexos - r.anexosSemArquivo} anexo(s) PDF.` : ''}${r.semArquivo ? ` ${r.semArquivo} foto(s) ainda não baixadas neste aparelho.` : ''}${r.anexosSemArquivo ? ` ${r.anexosSemArquivo} anexo(s) não puderam ser baixados (sem internet?).` : ''}${r.anexosSoLocal ? ` Atenção: ${r.anexosSoLocal} anexo(s) grandes existem só neste aparelho – guarde este ZIP fora dele.` : ''}`);
     } catch (e) { setMsg('Erro: ' + e.message); } finally { setOcupado(false); }
   };
@@ -325,9 +326,10 @@ function Aparelho() {
           <li>Armazenamento protegido contra limpeza automática: <b>{info.persist ? 'sim' : info.persist === false ? 'não' : 'desconhecido'}</b>
             {!info.persist && <small> (instale o app na tela inicial; o Chrome passa a proteger os dados)</small>}</li>
           <li>Registros: <b>{info.n}</b> · Fotos guardadas: <b>{info.f}</b></li>
-          <li>Espaço usado: <b>{mb(info.uso)}</b> de {mb(info.cota)} disponíveis</li>
+          <li>Espaço usado: <b>{mb(info.uso)}</b> de {mb(info.cota)} disponíveis{info.cota ? ` (${Math.round((info.uso / info.cota) * 100)}%)` : ''}</li>
         </ul>
       )}
+      <LiberarEspaco />
       <p class="dica">Versão {__APP_VERSION__}. Não limpe os "dados do site" no Chrome sem antes conferir que está tudo sincronizado ou com backup.</p>
     </section></div>
   );
@@ -659,5 +661,28 @@ function Recebimentos() {
         </section>
       )}
     </div></div>
+  );
+}
+
+
+// arquivos de casos encerrados (Concluído, Arquivado) que já estão na nuvem saem do aparelho; ficam as miniaturas
+function LiberarEspaco() {
+  const [lib, setLib] = useState(null);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { import('../espaco.js').then((m) => m.liberaveis()).then(setLib).catch(() => setLib(null)); }, [msg]);
+  const mb = (b) => `${(b / 1048576).toFixed(0)} MB`;
+  const liberar = async () => {
+    if (!await confirmar(`Tirar deste aparelho ${lib.ids.length} arquivo(s) (${mb(lib.bytes)}) de casos concluídos ou arquivados? Eles já estão na nuvem e voltam a ser baixados quando você os abrir (precisa de internet). As miniaturas das fotos ficam.`, { ok: 'Liberar espaço', cancelar: 'Cancelar' })) return;
+    const { liberarEncerrados } = await import('../espaco.js');
+    const r = await liberarEncerrados();
+    setMsg(`✓ ${r.n} arquivo(s) liberado(s) (${mb(r.bytes)}).`);
+  };
+  return (
+    <div class="bloco-sub">
+      <h4>Liberar espaço</h4>
+      <p class="dica">Fotos, PDFs e áudios de casos com a fase "Concluído" ou "Arquivado" que já estão na nuvem podem sair deste aparelho. Nada é apagado da nuvem, e o arquivo volta a ser baixado quando você abrir o caso ou gerar um documento dele.</p>
+      {lib && lib.ids.length > 0 ? <button type="button" class="sec" onClick={liberar}>Liberar {mb(lib.bytes)} ({lib.ids.length} arquivo(s) de casos encerrados)</button> : <small class="dica">Nada para liberar agora{lib ? ` (${lib.casos} caso(s) encerrado(s))` : ''}.</small>}
+      {msg && <p class="ok-msg">{msg}</p>}
+    </div>
   );
 }

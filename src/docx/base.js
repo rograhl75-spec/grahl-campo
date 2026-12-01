@@ -120,7 +120,13 @@ const limpaDados = (o, { semDocs = false } = {}) => {
   return out;
 };
 
+// arquivos que não puderam ser lidos na última geração (apêndices, anexos, ART, certificados): nome e motivo, para o aviso
+let FALHAS_ARQ = [];
+export const falhasDeArquivos = () => [...FALHAS_ARQ];
+const falhou = (nome, e) => { FALHAS_ARQ.push(`${nome || 'arquivo'} – ${String(e?.message || e || 'erro').replace(/\s+/g, ' ').slice(0, 140)}`); };
+
 export async function carregar(caseId) {
+  FALHAS_ARQ = [];
   const caso = await db.records.get(caseId);
   if (!caso) throw new Error('Caso não encontrado.');
   const kinds = ['quesito', 'periodo', 'documento', 'epi', 'posto', 'medicao', 'foto', 'agenteAvaliado', 'fds'];
@@ -707,8 +713,8 @@ export async function figurasDoCaso(dados, filtro = () => true) {
   let faltando = 0;
   for (const f of dados.fotos.filter(filtro)) {
     let b = await db.blobs.get(f.id);
-    // foto de outro aparelho: tenta baixar da nuvem antes de dar como faltando
-    if (!b) { try { const { obterFoto } = await import('../sync.js'); const bl = await obterFoto(f.id); if (bl) b = { blob: bl }; } catch (e) { /* sem nuvem */ } }
+    // foto de outro aparelho (ou liberada deste): tenta baixar da nuvem antes de dar como faltando
+    if (!b?.blob) { try { const { obterFoto } = await import('../sync.js'); const bl = await obterFoto(f.id); if (bl) b = { blob: bl }; } catch (e) { /* sem nuvem */ } }
     if (!b) { faltando++; continue; }
     const { reduzirFoto } = await import('../apendices.js');
     const red = typeof document !== 'undefined' ? await reduzirFoto(b.blob) : null;
@@ -1115,7 +1121,7 @@ export async function apendicesDoCaso(dados) {
       const blob = await obterAnexo(r.id);
       const paginas = await paginasDoArquivo(blob, r.data.mime);
       out.push({ letra: LETRAS[out.length] || String(out.length + 1), titulo: tituloApendice(r.data.titulo || r.data.nome), paginas });
-    } catch (e) { falhas++; }
+    } catch (e) { falhas++; falhou(r.data.titulo || r.data.nome, e); }
   }
   // certificados de calibração dos equipamentos usados (anexados em Configurações → Equipamentos)
   for (const e of equipamentosUsados(dados)) {
@@ -1126,7 +1132,7 @@ export async function apendicesDoCaso(dados) {
       const blob = await obterAnexo(reg.id);
       const paginas = await paginasDoArquivo(blob, reg.data.mime || blob.type);
       out.push({ letra: LETRAS[out.length] || String(out.length + 1), titulo: `Certificado de calibração – ${[e.data.nome, e.data.modelo].filter(Boolean).join(' ')}${e.data.serie ? ` (série ${e.data.serie})` : ''}`, paginas });
-    } catch (err) { falhas++; }
+    } catch (err) { falhas++; falhou(`certificado de calibração – ${[e.data.nome, e.data.modelo].filter(Boolean).join(' ')}`, err); }
   }
   // paradigmas usados: a ficha de cada um (dados da base) e os relatórios de medição originais anexados ao paradigma
   const usados = paradigmasUsados(dados);
@@ -1166,13 +1172,13 @@ export async function apendicesDoCaso(dados) {
             if (!rx || rx.deleted) continue;
             const bx = await obterAnexo(ex);
             paginas.push(...await paginasDoArquivo(bx, rx.data?.mime || bx.type));
-          } catch (e) { falhas++; }
+          } catch (e) { falhas++; falhou(`relatório extra do paradigma ${p.data.codigo}`, e); }
         }
         if (paginas.length) {
           const ap = { letra: LETRAS[out.length] || String(out.length + 1), titulo: `Relatórios de medição do paradigma ${rotuloParadigma(p)}`, paginas, cods: [rotuloParadigma(p)] };
           out.push(ap); vistos.set(chave, ap);
         }
-      } catch (e) { falhas++; semRelatorios.push(p.data.codigo); }
+      } catch (e) { falhas++; falhou(`relatórios do paradigma ${p.data.codigo}`, e); semRelatorios.push(p.data.codigo); }
     }
   }
   return { apendices: out, falhasApendice: falhas, semRelatorios, semRelatoriosLgpd };
@@ -1251,11 +1257,11 @@ export async function anexosDoCaso(dados, { romanos = false, inicio = 0 } = {}) 
     try {
       const reg = await db.records.get(art.data.anexoId);
       out.push({ letra: (romanos ? ROMANOS : LETRAS)[inicio] || String(inicio + 1), titulo: `ART${art.data.numero ? ` nº ${art.data.numero}` : ''}${art.data.conselho ? ` (${art.data.conselho})` : ''}`, paginas: await paginasDoArquivo(await obterAnexo(art.data.anexoId), reg?.data?.mime, { recortar: true }) });
-    } catch (e) { falhas++; }
+    } catch (e) { falhas++; falhou(`ART${art.data.numero ? ` nº ${art.data.numero}` : ''}`, e); }
   }
   for (const r of await apendicesRegistros(dados.id, DESC_ANEXO_DOC)) {
     if (art && art.data.anexoId && r.id === art.data.anexoId) continue;
-    try { out.push({ letra: (romanos ? ROMANOS : LETRAS)[inicio + out.length] || String(inicio + out.length + 1), titulo: acentuar(r.data.titulo || r.data.nome).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), paginas: await paginasDoArquivo(await obterAnexo(r.id), r.data.mime, { recortar: true }) }); } catch (e) { falhas++; }
+    try { out.push({ letra: (romanos ? ROMANOS : LETRAS)[inicio + out.length] || String(inicio + out.length + 1), titulo: acentuar(r.data.titulo || r.data.nome).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), paginas: await paginasDoArquivo(await obterAnexo(r.id), r.data.mime, { recortar: true }) }); } catch (e) { falhas++; falhou(r.data.titulo || r.data.nome, e); }
   }
   return { anexos: out, falhasAnexo: falhas };
 }

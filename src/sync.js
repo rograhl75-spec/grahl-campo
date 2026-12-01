@@ -64,6 +64,8 @@ export async function iniciarSync() {
     auth = getAuth(app);
     fs = getFirestore(app);
     st = getStorage(app);
+    // rede fraca em campo: cada download desiste em 20 s (o padrão do Firebase insiste por até 2 minutos por arquivo)
+    st.maxOperationRetryTime = 20000;
     set({ configured: true, error: '' });
     getRedirectResult(auth).catch((e) => set({ error: traduzErro(e) }));
     onAuthStateChanged(auth, (user) => {
@@ -105,12 +107,14 @@ function anexoRef(id) { return sref(st, `usuarios/${auth.currentUser.uid}/anexos
 // Foto que não está neste aparelho (tirada em outro): baixa da nuvem na hora de montar o documento
 export async function obterFoto(id) {
   const local = await db.blobs.get(id);
-  if (local) return local.blob;
+  // arquivo liberado do aparelho (caso encerrado, já na nuvem): só a miniatura ficou; baixa de novo
+  if (local?.blob) return local.blob;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
   if (!auth || !auth.currentUser) return null;
   try {
     const blob = await getBlob(fotoRef(id));
     const { thumb } = await processarFoto(blob);
-    await db.blobs.put({ id, blob, thumb, uploaded: 1 });
+    await db.blobs.put({ id, blob, thumb, uploaded: 1, liberado: 0 });
     return blob;
   } catch (e) { return null; }
 }
@@ -118,7 +122,8 @@ export async function obterFoto(id) {
 // Anexos (PDF de laudos antigos etc.): baixados da nuvem só quando abertos
 export async function obterAnexo(id) {
   const local = await db.blobs.get(id);
-  if (local) return local.blob;
+  if (local?.blob) return local.blob;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('o arquivo não está neste aparelho e não há internet para baixá-lo');
   if (!auth || !auth.currentUser) throw new Error('Arquivo não está neste aparelho. Entre na nuvem para baixá-lo.');
   let blob;
   try { blob = await getBlob(anexoRef(id)); } catch (e) {
@@ -134,7 +139,7 @@ export async function obterAnexo(id) {
       ? `${nome} tem mais de 39 MB e ficou guardado só no aparelho em que foi anexado (não vai para a nuvem). Abra-o naquele aparelho ou anexe o arquivo de novo neste.`
       : `${nome} não chegou à nuvem (o envio foi interrompido no aparelho em que foi anexado). Abra o caso naquele aparelho, com internet, para concluir o envio, ou anexe o arquivo de novo.`);
   }
-  await db.blobs.put({ id, blob, uploaded: 1, mime: blob.type || 'application/pdf' });
+  await db.blobs.put({ ...(local || {}), id, blob, uploaded: 1, liberado: 0, mime: blob.type || 'application/pdf' });
   return blob;
 }
 
@@ -286,6 +291,7 @@ async function baixarFotosFaltantes() {
     const fotos = await db.records.where('kind').equals('foto').toArray();
     for (const f of fotos) {
       if (f.deleted) continue;
+      // existe (mesmo liberada, só com a miniatura): não baixa de novo sozinha
       if (await db.blobs.get(f.id)) continue;
       try {
         const blob = await getBlob(fotoRef(f.id));

@@ -54,11 +54,14 @@ export function BotaoClaudeDireto({ instrucao, anexos, permitirArquivos = false,
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { setErro('Sem internet: o envio ao Claude precisa de conexão. Tente de novo quando a internet voltar (o que você anexou ou colou continua aqui).'); return; }
     setOcupado(true); setErro(''); setMsg(''); setEtapa('Preparando…');
     try {
-      const texto = typeof instrucao === 'function' ? await instrucao() : instrucao;
+      // a instrução pode vir com um contexto separado ({ instrucao, contexto }), que vai com cache
+      const bruto = typeof instrucao === 'function' ? await instrucao() : instrucao;
+      const texto = bruto && typeof bruto === 'object' ? bruto.instrucao : bruto;
+      const contexto = bruto && typeof bruto === 'object' ? bruto.contexto : '';
       const dosAutos = (anexos && await anexos()) || [];
       const faltaTxt = dosAutos.faltando?.length ? ` Atenção: ${dosAutos.faltando.length === 1 ? 'o PDF' : 'os PDFs'} ${dosAutos.faltando.map((n) => `"${n}"`).join(', ')} dos autos não ${dosAutos.faltando.length === 1 ? 'está' : 'estão'} na nuvem nem neste aparelho e não ${dosAutos.faltando.length === 1 ? 'foi enviado' : 'foram enviados'}. Em Autos (etapa 1), exclua o registro e anexe o PDF de novo, ou abra o caso no aparelho em que ele foi anexado para concluir o envio.` : '';
       const lista = [...dosAutos, ...arquivos.map((f) => ({ blob: f, nome: f.name, mime: f.type }))];
-      const r = await perguntarClaude({ instrucao: texto, anexos: lista, web, maxTokens, onEtapa: setEtapa, simples, confirmarCusto: (m) => confirmar(m, { ok: 'Enviar', cancelar: 'Cancelar' }) });
+      const r = await perguntarClaude({ instrucao: texto, contexto, anexos: lista, web, maxTokens, onEtapa: setEtapa, simples, confirmarCusto: (m) => confirmar(m, { ok: 'Enviar', cancelar: 'Cancelar' }) });
       setEtapa('');
       const extra = await onResposta(r.texto, r);
       const modelo = ([...MODELOS_CLAUDE, MODELO_SIMPLES].find((m) => String(r.modelo || '').startsWith(m.id)) || MODELOS_CLAUDE.find((m) => m.id === configClaude().modelo) || {}).nome?.replace(/\s*\(.*$/, '') || r.modelo;

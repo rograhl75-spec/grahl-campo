@@ -19,14 +19,19 @@ let sdk = null;
 const carregarSdk = async () => (sdk ||= await import('@anthropic-ai/sdk'));
 
 export const MODELOS_CLAUDE = [
-  { id: 'claude-opus-5-5', nome: 'Claude Opus 5.5 (padrão – recomendado)', entrada: 4, saida: 20 },
-  { id: 'claude-sonnet-5-5', nome: 'Claude Sonnet 5.5 (metade do preço)', entrada: 2, saida: 10 },
-  { id: 'claude-fable-5-2', nome: 'Claude Fable 5.2 (o mais capaz – o dobro do Opus)', entrada: 8, saida: 40 },
+  // lido: preço da leitura do cache em relação à entrada (Opus 5.5 e Sonnet 5.5: 0,05×; Fable 5.2: 0,025×)
+  { id: 'claude-opus-5-5', nome: 'Claude Opus 5.5 (padrão – recomendado)', entrada: 4, saida: 20, lido: 0.05 },
+  { id: 'claude-sonnet-5-5', nome: 'Claude Sonnet 5.5 (metade do preço)', entrada: 2, saida: 10, lido: 0.05 },
+  { id: 'claude-fable-5-2', nome: 'Claude Fable 5.2 (o mais capaz – o dobro do Opus)', entrada: 8, saida: 40, lido: 0.025 },
 ];
 // Tarefas simples (legendas de fotos, leitura de relatórios): o modelo mais barato, automático; redação,
 // auditoria e correções seguem no modelo escolhido em Configurações (o mais completo)
-export const MODELO_SIMPLES = { id: 'claude-haiku-5-5', nome: 'Claude Haiku 5.5', entrada: 0.1, saida: 0.5 };
-const precoDo = (modelo) => [...MODELOS_CLAUDE, MODELO_SIMPLES].find((x) => x.id === modelo) || MODELOS_CLAUDE[0];
+export const MODELO_SIMPLES = { id: 'claude-haiku-5-5', nome: 'Claude Haiku 5.5', entrada: 0.1, saida: 0.5, lido: 0.1, acima100k: { entrada: 0.5, saida: 2.5 } };
+// preço por milhão de tokens; o Haiku cobra mais quando a pergunta passa de 100 mil tokens
+export const precoDo = (modelo, tokensEntrada = 0) => {
+  const m = [...MODELOS_CLAUDE, MODELO_SIMPLES].find((x) => String(modelo || '').startsWith(x.id)) || MODELOS_CLAUDE[0];
+  return { lido: 0.1, ...m, ...(m.acima100k && tokensEntrada > 100000 ? m.acima100k : {}) };
+};
 export const ESFORCOS = [['medium', 'Médio (mais rápido e barato)'], ['high', 'Alto (padrão do app)'], ['xhigh', 'Muito alto (casos complexos)']];
 const CHAVE_LS = 'grahl.claude.api';
 const PADRAO = { chave: '', modelo: 'claude-opus-5-5', esforco: 'high', cache: '1h' };
@@ -120,7 +125,9 @@ const tokensDe = (blocos) => blocos.reduce((s, b) => s + (b.type === 'text' ? b.
 // anexos: [{ blob, nome, mime, chave? }] → blocos de conteúdo. Os PDFs com "chave" (autos do caso) vão primeiro e
 // sempre na mesma ordem e forma, com a marca de cache no último bloco deles: o começo da pergunta fica igual entre
 // os envios do caso e a API reaproveita a leitura (cache de prompt). Devolve também os avisos.
-async function blocosDosAnexos(anexos, onEtapa, cache) {
+// contexto: texto grande e estável (dados do caso, laudo em revisão) – vai logo depois dos autos, com a sua própria marca
+// de cache, para ser reaproveitado entre a revisão, a auditoria e as correções; a instrução que muda vai por último
+async function blocosDosAnexos(anexos, onEtapa, cache, contexto = '') {
   const blocos = []; const avisos = [];
   const ordem = [...anexos.filter((a) => a.chave).sort((x, y) => String(x.chave).localeCompare(String(y.chave))), ...anexos.filter((a) => !a.chave)];
   // páginas de todos os PDFs: decide se cabem inteiros
@@ -161,24 +168,36 @@ async function blocosDosAnexos(anexos, onEtapa, cache) {
       throw new Error(`O arquivo "${a.nome}" não pode ir direto ao Claude (envie em PDF, imagem ou texto). Arquivos do Word: salve como PDF.`);
     }
   }
+  // contexto: um texto ou uma lista (ex.: dados do caso e o documento em revisão), cada um num bloco com marca de cache
+  // (no máximo 3 blocos + os autos = 4 marcas, o limite da API)
+  const ctxs = (Array.isArray(contexto) ? contexto : [contexto]).map((t) => String(t || '')).filter((t) => t.trim()).slice(0, 3);
+  const ctxPos = [];
+  ctxs.forEach((t, i) => { const pos = ultimoFixo + 1 + i; blocos.splice(pos, 0, { type: 'text', text: t }); ctxPos.push(pos); });
+  const ctxIdx = ctxPos.length ? ctxPos.at(-1) : -1;
   const tokens = tokensDe(blocos);
   if (tokens > ORCAMENTO_TOKENS) throw new Error(`Os anexos somam cerca de ${Math.round(tokens / 1000)} mil tokens, acima do limite de uma pergunta ao Claude (~${Math.round(ORCAMENTO_TOKENS / 1000)} mil). Separe dos autos só as peças necessárias (inicial, despachos, PPP/LTCAT, CTPS/CNIS, laudos) num PDF menor e anexe-o no item A.`);
   // cópias (os blocos preparados ficam guardados para o próximo envio): sem o campo interno e com a marca de cache
-  const tokensFixos = ultimoFixo >= 0 ? tokensDe(blocos.slice(0, ultimoFixo + 1)) : 0;
-  const chaves = ordem.filter((x) => x.chave).map((x) => x.chave);
+  const ultimo = Math.max(ultimoFixo, ctxIdx);
+  const tokensFixos = ultimo >= 0 ? tokensDe(blocos.slice(0, ultimo + 1)) : 0;
+  const chaves = [...ordem.filter((x) => x.chave).map((x) => x.chave), ...ctxs.map((t) => `ctx:${impressaoTexto(t)}`)];
   const saida = blocos.map(({ _paginas, cache_control, ...b }) => b);
-  if (ultimoFixo >= 0 && cache !== 'nao') saida[ultimoFixo].cache_control = { type: 'ephemeral', ...(cache === '1h' ? { ttl: '1h' } : {}) };
+  // duas marcas: autos e contexto; se só o contexto mudou, a leitura dos autos continua vindo do cache
+  const marca = { type: 'ephemeral', ...(cache === '1h' ? { ttl: '1h' } : {}) };
+  if (cache !== 'nao') { if (ultimoFixo >= 0) saida[ultimoFixo].cache_control = marca; for (const i of ctxPos) saida[i].cache_control = marca; }
   return { blocos: saida, avisos, tokens, tokensFixos, chaves };
 }
+
+// impressão digital curta de um texto (chave do contexto no cache)
+function impressaoTexto(t = '') { let h = 5381; const s = String(t); for (let i = 0; i < s.length; i += 1) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return `${s.length}-${h.toString(36)}`; }
 
 // envio recente dos autos (para estimar se a leitura sai do cache: 10% do preço)
 const ultimoEnvio = new Map();
 const TTL_CACHE = { '1h': 55 * 60 * 1000, '5m': 4 * 60 * 1000, nao: 0 };
 // custo estimado da entrada, em US$, antes do envio
 export function estimarCustoEntrada({ modelo, cache = '1h', tokens = 0, tokensFixos = 0, chaves = [], instrucao = '' }, agora = Date.now()) {
-  const m = precoDo(modelo);
+  const m = precoDo(modelo, tokens + String(instrucao).length / 3.2);
   const emCache = cache !== 'nao' && chaves.length > 0 && chaves.every((k) => agora - (ultimoEnvio.get(k) || 0) < TTL_CACHE[cache]);
-  const fatorFixo = cache === 'nao' ? 1 : emCache ? 0.1 : cache === '5m' ? 1.25 : 2;
+  const fatorFixo = cache === 'nao' ? 1 : emCache ? m.lido : cache === '5m' ? 1.25 : 2;
   const resto = tokens - tokensFixos + String(instrucao).length / 3.2;
   return { custo: (tokensFixos * fatorFixo + resto) * m.entrada / 1e6, emCache, tokens: tokens + String(instrucao).length / 3.2 };
 }
@@ -200,19 +219,19 @@ function textoDaResposta(conteudos) {
 
 // custo: entrada normal, gravação do cache (1,25× em 5 min; 2× em 1 h), leitura do cache (0,1×) e saída
 export function custoEstimado(modelo, uso, cache = '1h') {
-  const m = precoDo(modelo);
+  const m = precoDo(modelo, (uso.entrada || 0) + (uso.gravado || 0) + (uso.lido || 0));
   const fatorGrava = cache === '5m' ? 1.25 : 2;
-  return ((uso.entrada || 0) * m.entrada + (uso.gravado || 0) * m.entrada * fatorGrava + (uso.lido || 0) * m.entrada * 0.1 + (uso.saida || 0) * m.saida) / 1e6;
+  return ((uso.entrada || 0) * m.entrada + (uso.gravado || 0) * m.entrada * fatorGrava + (uso.lido || 0) * m.entrada * m.lido + (uso.saida || 0) * m.saida) / 1e6;
 }
 export function economiaDoCache(modelo, uso) {
-  const m = precoDo(modelo);
-  return ((uso.lido || 0) * m.entrada * 0.9) / 1e6;
+  const m = precoDo(modelo, (uso.entrada || 0) + (uso.gravado || 0) + (uso.lido || 0));
+  return ((uso.lido || 0) * m.entrada * (1 - m.lido)) / 1e6;
 }
 
 // Pergunta ao Claude com a instrução do app e os anexos. Devolve { texto, uso, custo, modelo }.
 // onEtapa(texto) informa o andamento (envio dos arquivos, caracteres recebidos).
 export function perguntarClaude(opts = {}) { return enquanto(() => perguntarClaudeAgora(opts)); }
-async function perguntarClaudeAgora({ instrucao, anexos = [], web = false, maxTokens = 64000, onEtapa, simples = false, confirmarCusto, cache } = {}) {
+async function perguntarClaudeAgora({ instrucao, anexos = [], web = false, maxTokens = 64000, onEtapa, simples = false, confirmarCusto, cache, contexto = '' } = {}) {
   const cfgBase = { ...configClaude(), ...(cache ? { cache } : {}) };
   // simples: true (esforço baixo) ou 'medio' (leitura de números, que pede mais atenção)
   const cfg = simples ? { ...cfgBase, modelo: MODELO_SIMPLES.id, esforco: simples === 'medio' ? 'medium' : 'low' } : cfgBase;
@@ -220,11 +239,11 @@ async function perguntarClaudeAgora({ instrucao, anexos = [], web = false, maxTo
   await carregarSdk();
   const client = cliente(cfg);
   try {
-    const r = await blocosDosAnexos(anexos, onEtapa, cfg.cache);
+    const r = await blocosDosAnexos(anexos, onEtapa, cfg.cache, contexto);
     // envio caro (autos grandes fora do cache): o app mostra a estimativa e pede confirmação
     const est = estimarCustoEntrada({ modelo: cfg.modelo, cache: cfg.cache, tokens: r.tokens, tokensFixos: r.tokensFixos, chaves: r.chaves, instrucao });
     if (confirmarCusto && est.custo >= LIMITE_CONFIRMAR_US) {
-      const ok = await confirmarCusto(`Este envio ao Claude tem cerca de ${Math.round(est.tokens / 1000)} mil tokens de entrada e deve custar cerca de US$ ${est.custo.toFixed(2).replace('.', ',')} (mais a resposta)${r.chaves.length ? ', porque os autos completos vão junto' : ''}. Envios seguintes deste caso na próxima hora reaproveitam os autos e custam bem menos. Enviar?`);
+      const ok = await confirmarCusto(`Este envio ao Claude tem cerca de ${Math.round(est.tokens / 1000)} mil tokens de entrada e deve custar cerca de US$ ${est.custo.toFixed(2).replace('.', ',')}${r.chaves.length ? ', porque os autos completos vão junto' : ''}; a resposta custa até US$ ${(maxTokens * precoDo(cfg.modelo, est.tokens).saida / 1e6).toFixed(2).replace('.', ',')} a mais (o teto; em geral bem menos). Envios seguintes deste caso na próxima hora reaproveitam os autos e custam bem menos. Enviar?`);
       if (!ok) throw new Error('Envio cancelado. Nada foi cobrado.');
     }
     let usado = cfg; let resposta;

@@ -55,7 +55,8 @@ export function Documentos({ rec, modo = 'laudo' }) {
       await registrarGerado(rec, doc, r.nome, 'estrutura do app');
       // documentos que saem juntos (LTCAT + PPP)
       for (const x of r.extras || []) baixarArquivo(x.blob, x.nome);
-      setMsg(`✓ ${[r.nome, ...(r.extras || []).map((x) => x.nome)].join(' e ')} ${r.extras?.length ? 'gerados' : 'gerado'}. Ao abrir no Word, confirme "Sim" para atualizar o sumário e as listas. Trechos em amarelo são para você completar.${r.faltando ? ` Atenção: ${r.faltando} foto(s) ainda não baixadas neste aparelho ficaram de fora.` : ''}${r.semRelatorios?.length ? ` Atenção: sem os relatórios de medição dos paradigmas ${r.semRelatorios.join(', ')} (arquivo não ligado, não baixado neste aparelho ou páginas não achadas) – veja a lista de pendências.` : ''}${r.semRelatoriosLgpd?.length ? ` Relatórios dos paradigmas extrajudiciais ${r.semRelatoriosLgpd.join(', ')} não incluídos (trazem nomes; marque "Relatórios sem nomes" no paradigma quando o arquivo estiver anonimizado).` : ''}`);
+      const falhasArq = (await import('../docx/base.js')).falhasDeArquivos();
+      setMsg(`✓ ${[r.nome, ...(r.extras || []).map((x) => x.nome)].join(' e ')} ${r.extras?.length ? 'gerados' : 'gerado'}. Ao abrir no Word, confirme "Sim" para atualizar o sumário e as listas. Trechos em amarelo são para você completar.${r.faltando ? ` Atenção: ${r.faltando} foto(s) ainda não baixadas neste aparelho ficaram de fora.` : ''}${r.semRelatorios?.length ? ` Atenção: sem os relatórios de medição dos paradigmas ${r.semRelatorios.join(', ')} (arquivo não ligado, não baixado neste aparelho ou páginas não achadas) – veja a lista de pendências.` : ''}${r.semRelatoriosLgpd?.length ? ` Relatórios dos paradigmas extrajudiciais ${r.semRelatoriosLgpd.join(', ')} não incluídos (trazem nomes; marque "Relatórios sem nomes" no paradigma quando o arquivo estiver anonimizado).` : ''}${falhasArq.length ? ` Não foi possível incluir: ${falhasArq.join('; ')} – abra o caso com internet (ou no aparelho em que o arquivo foi anexado) e gere de novo.` : ''}`);
     } catch (e) {
       console.error(e);
       setMsg('Erro ao gerar: ' + e.message);
@@ -738,7 +739,7 @@ function RedacaoDoc({ rec, chaves, titulo, tipo = 'laudo', peticao = false, gera
       <h4>1. Auditar</h4>
       <p class="dica">O Claude confere o texto guardado contra os dados do caso e os seus critérios e aponta cada problema já com a correção exata. Nada muda até você aplicar: o resto do documento fica como está.</p>
       <BotaoClaudeDireto rotulo="Auditar com o Claude" maxTokens={64000}
-        instrucao={async () => { gravarTudoAgora(); return promptAuditoria(rec.id, red.data.md, { tipo, peticao }); }}
+        instrucao={async () => { gravarTudoAgora(); return promptAuditoria(rec.id, red.data.md, { tipo, peticao, separar: true }); }}
         onResposta={receberAuditoria} />
       {itens && itens.length > 0 && (
         <div class="auditoria">
@@ -770,7 +771,7 @@ function RedacaoDoc({ rec, chaves, titulo, tipo = 'laudo', peticao = false, gera
       <label class="campo campo-area"><span class="rotulo">Correções a aplicar</span>
         <textarea rows={5} value={correcoes} onInput={(e) => setCorrecoes(e.currentTarget.value)} placeholder={'Ex.:\n1. Endodontia desde 25/01/1986.\n2. Retirar a seção de documentos a apresentar.'} /></label>
       {correcoes.trim().length > 10 && <BotaoClaudeDireto rotulo="Aplicar as correções e gerar o Word" maxTokens={64000} permitirArquivos rotuloArquivos="Anexar a lista de correções (PDF ou texto)"
-        instrucao={async () => { gravarTudoAgora(); return promptAplicarCorrecoes(red.data.md, correcoes, (await textoDoCaso(rec.id)).texto); }}
+        instrucao={async () => { gravarTudoAgora(); return promptAplicarCorrecoes(red.data.md, correcoes, (await textoDoCaso(rec.id)).texto, { separar: true }); }}
         onResposta={(t) => aplicar(t).then((m) => { setMsg(m); return m; })} />}
       <ModoManual>
         <button type="button" class="sec" disabled={correcoes.trim().length <= 10} onClick={async () => { await navigator.clipboard.writeText(promptAplicarCorrecoes(red.data.md, correcoes, (await textoDoCaso(rec.id)).texto)); setMsg('✓ Instrução copiada.'); }}>Copiar a instrução de correção</button>
@@ -843,7 +844,7 @@ function MontarDoClaude({ rec }) {
       baixarArquivo(r.blob, r.nome);
       await guardarRedacao(rec.id, md, { origem: 'colado do claude.ai' });
       const junto = [r.nFotos && `${r.nFotos} foto(s) no Anexo I`, r.nAnexos && `${r.nAnexos} anexo(s)`, r.nApendices && `${r.nApendices} apêndice(s)`].filter(Boolean).join(', ');
-      setMsg(`✓ ${r.nome} gerado no timbrado${junto ? `, com ${junto}` : ''}.${avisoConferencia(r.conferencia)}${r.faltando ? ` Atenção: ${r.faltando} foto(s) do caso não estão neste aparelho nem na nuvem e ficaram fora do Anexo I – abra o caso no aparelho em que foram tiradas, ou entre na nuvem, e gere de novo.` : ''}${r.falhasApendice ? ` ${r.falhasApendice} arquivo(s) não puderam ser lidos – confira em Campo → Relatórios e em Configurações → Equipamentos.` : ''} Confira as pendências em amarelo.`);
+      setMsg(`✓ ${r.nome} gerado no timbrado${junto ? `, com ${junto}` : ''}.${avisoConferencia(r.conferencia)}${r.faltando ? ` Atenção: ${r.faltando} foto(s) do caso não estão neste aparelho nem na nuvem e ficaram fora do Anexo I – abra o caso no aparelho em que foram tiradas, ou entre na nuvem, e gere de novo.` : ''}${r.falhasApendice ? ` Não foi possível incluir: ${(await import('../docx/base.js')).falhasDeArquivos().join('; ') || `${r.falhasApendice} arquivo(s)`} – abra o caso com internet (ou no aparelho em que o arquivo foi anexado) e gere de novo.` : ''} Confira as pendências em amarelo.`);
     } catch (e) { setMsg(`Erro: ${e.message || e}`); } finally { setOcupado(false); }
   };
   return (

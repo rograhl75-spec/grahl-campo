@@ -30,7 +30,7 @@ export async function duplicarCaso(caseId, { nome = '' } = {}) {
     // arquivo da foto ou do anexo: copiado com o novo id (sobe para a nuvem na próxima sincronização)
     let b = await db.blobs.get(r.id);
     // foto ou anexo que está só na nuvem: baixa antes de copiar
-    if (!b && (r.kind === 'foto' || r.kind === 'anexo')) {
+    if (!b?.blob && (r.kind === 'foto' || r.kind === 'anexo')) {
       try { const sync = await import('./sync.js'); const bl = r.kind === 'foto' ? await sync.obterFoto(r.id) : await sync.obterAnexo(r.id); if (bl) b = await db.blobs.get(r.id) || { blob: bl }; } catch (e) { /* sem nuvem */ }
     }
     if (b) await db.blobs.put({ ...b, id: n.id, uploaded: 0 });

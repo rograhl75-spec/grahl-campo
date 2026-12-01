@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { prazosDoCaso, venceEm, diasUteisAte } from '../prazos.js';
+import { prazoNoTexto, publicacaoDe } from '../djen.js';
 import { dataBR } from '../docx/reports.js';
 import { Component } from 'preact';
 import { db, softDelete, updateFields } from '../db.js';
@@ -337,6 +338,7 @@ export function ListaPrazos({ rec }) {
       })}
       <div class="linha-botoes">
         <button type="button" class="mini" onClick={() => gravar([...lista, { id: novoId(), oque: '', ref: '', inicio: '', dias: '', uteis: true }])}>＋ Prazo</button>
+        <ColarIntimacao onPrazo={(p) => gravar([...lista, { id: novoId(), ...p }])} />
         {calc.some((p) => p.feito) && <button type="button" class="mini sec" onClick={() => setVerFeitos(!verFeitos)}>{verFeitos ? 'Esconder cumpridos' : `Ver cumpridos (${calc.filter((p) => p.feito).length})`}</button>}
       </div>
     </div>
@@ -351,5 +353,31 @@ function AlertaPrazos({ rec, id }) {
     <a class={`alerta-prazo ${abertos[0].n < 0 ? 'vencido' : ''}`} href={`#/caso/${id}/autos`}>
       ⏰ {abertos.map((p) => `${p.oque || 'Prazo'}${p.ref ? ` (${p.ref})` : ''}: ${dataBR(p.vence)} – ${rotuloDias(p.n)}`).join(' · ')}
     </a>
+  );
+}
+
+
+// texto da intimação (DJEN, eproc, Projudi): o app acha o prazo e a data da publicação e cria o prazo
+function ColarIntimacao({ onPrazo }) {
+  const [aberto, setAberto] = useState(false);
+  const [txt, setTxt] = useState('');
+  const [disp, setDisp] = useState('');
+  const [leitura, setLeitura] = useState('');
+  if (!aberto) return <button type="button" class="mini sec" onClick={() => setAberto(true)}>Colar intimação</button>;
+  const p = prazoNoTexto(txt);
+  const inicio = leitura || (disp ? publicacaoDe(disp) : '');
+  return (
+    <div class="prazo-item">
+      <textarea rows={4} placeholder="Cole aqui o texto da intimação ou do despacho" value={txt} onInput={(e) => setTxt(e.currentTarget.value)} />
+      <div class="prazo-linha">
+        <label>Disponibilizada no DJEN em <input type="date" value={disp} onInput={(e) => setDisp(e.currentTarget.value)} /></label>
+        <label>ou leitura no sistema em <input type="date" value={leitura} onInput={(e) => setLeitura(e.currentTarget.value)} /></label>
+      </div>
+      <small class="dica">{p.dias ? `Prazo achado: ${p.dias} dia(s) ${p.uteis ? 'úteis' : 'corridos'}` : 'Não achei o prazo em dias no texto: informe-o depois no prazo criado.'}{inicio ? ` · início da contagem: ${inicio.split('-').reverse().join('/')}` : ''}{disp && !leitura ? ' (publicação = 1º dia útil depois da disponibilização)' : ''}</small>
+      <div class="linha-botoes">
+        <button type="button" class="mini" disabled={!txt.trim() || !inicio} onClick={() => { onPrazo({ oque: p.oque || 'Intimação', ref: disp ? `DJEN ${disp.split('-').reverse().join('/')}` : 'intimação', inicio, dias: String(p.dias || ''), uteis: p.uteis, origem: 'colado' }); setTxt(''); setDisp(''); setLeitura(''); setAberto(false); }}>Criar o prazo</button>
+        <button type="button" class="mini sec" onClick={() => setAberto(false)}>Cancelar</button>
+      </div>
+    </div>
   );
 }

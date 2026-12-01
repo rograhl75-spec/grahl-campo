@@ -207,6 +207,10 @@ export const CAMPOS_HONORARIOS = [
 export const SITUACOES_HONORARIOS = ['A receber', 'Adiantamento recebido', 'Alvará / requisição expedido', 'Quitado', 'Sem honorários / dispensado'];
 export const CAMPOS_RECEBIMENTO_HON = [
   ['honSituacao', 'Situação dos honorários (em branco = calculada pelos valores recebidos)', 'select', SITUACOES_HONORARIOS],
+  ['honSentencaEm', 'Sentença em (data)', 'date'],
+  ['honTransitoEm', 'Trânsito em julgado em (data)', 'date'],
+  ['honRequisicaoEm', 'Requisição / RPV / alvará expedido em', 'date'],
+  ['honRequisicaoRef', 'Nº da requisição, RPV ou alvará (e o evento)', 'text'],
   ['honAdiantRecebidoEm', 'Adiantamento recebido em', 'date'],
   ['honAdiantRecebidoValor', 'Valor do adiantamento recebido (R$)', 'text'],
   ['honRecebidoEm', 'Saldo (ou valor integral) recebido em', 'date'],

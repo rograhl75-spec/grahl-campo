@@ -13,7 +13,9 @@ import { guardarAnexo } from '../paradigmas.js';
 import { obterAnexo } from '../sync.js';
 import { PROMPT_LAUDO_POSTOS, lerJsonPostos, incluirPostosDoLaudo } from '../postosBase.js';
 import { avisarAlteracao } from '../sync.js';
-import { entradasDasNotas, CAMPOS_NOTA, incluirNotasSugeridas, CAMPOS_PROFISSAO, CAMPOS_POSTO_MEDIDO, NOTAS_SUGERIDAS } from '../basesUsuario.js';
+import { entradasDasNotas, CAMPOS_NOTA, incluirNotasSugeridas, CAMPOS_PROFISSAO, CAMPOS_POSTO_MEDIDO, NOTAS_SUGERIDAS, promptProfissaoDescricao, lerJsonProfissao, salvarProfissao, profissaoExistente } from '../basesUsuario.js';
+import { updateFields } from '../db.js';
+import { confirmar } from './dialogo.jsx';
 
 export function ConsultaNormas() {
   const [entradas, setEntradas] = useState(null);
@@ -63,8 +65,10 @@ export function ProfissoesBanco() {
     <section class="bloco largo">
       <h3>Profissões do signatário <span class="contador">{minhas.length}</span></h3>
       <p class="dica">Fichas criadas a partir dos seus casos (Laudo → "Levar para a base técnica" → "Criar a ficha da profissão"). Entram no cadastro do caso, no "Carregar agentes" da etapa 1 e na instrução do Claude, junto com o banco fixo abaixo. Os agentes vêm da ficha gerada; para refazê-los, gere a ficha de novo a partir de um caso.</p>
+      <CriarProfissaoClaude />
       <RecordList kind="profissao" caseId={null} campos={CAMPOS_PROFISSAO} titulo="" novo="Adicionar profissão" compacto
-        resumo={(r) => [r.data.nome, r.data.cbo && `CBO ${r.data.cbo}`, `${(r.data.agentes || []).length} agente(s)`].filter(Boolean).join(' · ')} />
+        resumo={(r) => [r.data.nome, r.data.cbo && `CBO ${r.data.cbo}`, `${(r.data.agentes || []).length} agente(s)`].filter(Boolean).join(' · ')}
+        extra={(r) => <AgentesProfissao r={r} />} />
     </section>
     <section class="bloco largo">
       <h3>Banco de profissões</h3>
@@ -186,5 +190,53 @@ export function ProdutosRepresentativos() {
       <RecordList kind="produtoBase" caseId={null} campos={[['para', 'Representa (ex.: "Fluido de corte sintético")', 'text'], ...CAMPOS_FDS.filter(([k]) => k !== 'situacao')]} titulo="" novo="Adicionar produto representativo"
         resumo={(r) => [r.data.para, r.data.nome, r.data.fabricante].filter(Boolean).join(' · ')} />
     </section>
+  );
+}
+
+
+// Agentes da ficha da profissão: um por linha, com o código e o resultado de cada época
+const TIPOS_AG = ['Biológico', 'Químico', 'Físico'];
+const RES_AG = ['Caracteriza', 'Não caracteriza', 'Não avaliado (sem medição)', 'Não enquadrável', 'Não se aplica', 'A confirmar'];
+function AgentesProfissao({ r }) {
+  const ags = Array.isArray(r.data.agentes) ? r.data.agentes : [];
+  const gravar = async (l) => { await updateFields(r.id, { agentes: l }); avisarAlteracao(); };
+  const mudar = (i, k, val) => gravar(ags.map((a, j) => (j === i ? { ...a, [k]: val } : a)));
+  const sel = (i, k, ops) => <select value={ags[i][k] || ''} onChange={(e) => mudar(i, k, e.currentTarget.value)}><option value="">—</option>{ops.map((o) => <option>{o}</option>)}</select>;
+  return (
+    <div class="agentes-prof">
+      <p class="falta-grupo-tit"><b>Agentes da profissão</b> <span class="contador">{ags.length}</span> <small class="dica">entram no "Carregar agentes e profissiografia" do caso</small></p>
+      {ags.map((a, i) => (
+        <div class="agente-prof" key={i}>
+          <div class="prazo-linha">{sel(i, 'tipo', TIPOS_AG)}
+            <input class="cresce" type="text" placeholder="Agente (ex.: microrganismos infectocontagiosos)" value={a.nome || ''} onChange={(e) => mudar(i, 'nome', e.currentTarget.value)} />
+            <button type="button" class="mini perigo" onClick={async () => { if (await confirmar(`Retirar o agente "${a.nome || 'sem nome'}" da ficha?`)) gravar(ags.filter((_, j) => j !== i)); }}>✕</button></div>
+          <div class="prazo-linha"><small>Até 05/03/1997:</small>
+            <input type="text" size="10" placeholder="código" value={a.codAte97 || ''} onChange={(e) => mudar(i, 'codAte97', e.currentTarget.value)} />{sel(i, 'resAte97', RES_AG)}</div>
+          <div class="prazo-linha"><small>A partir de 06/03/1997:</small>
+            <input type="text" size="10" placeholder="código" value={a.codDesde97 || ''} onChange={(e) => mudar(i, 'codDesde97', e.currentTarget.value)} />{sel(i, 'resDesde97', RES_AG)}</div>
+        </div>
+      ))}
+      <button type="button" class="mini" onClick={() => gravar([...ags, { tipo: 'Biológico', nome: '', codAte97: '', resAte97: '', codDesde97: '', resDesde97: '' }])}>＋ Agente</button>
+    </div>
+  );
+}
+
+// Nova ficha de profissão a partir de uma descrição (sem caso), pelo Claude
+function CriarProfissaoClaude() {
+  const [desc, setDesc] = useState('');
+  return (
+    <details class="mt">
+      <summary><b>＋ Criar uma profissão com o Claude</b> <small class="dica">a partir de uma descrição</small></summary>
+      <p class="dica">Descreva a profissão e o que costuma ser feito (ex.: "Farmacêutico em drogaria: aplica injetáveis IM/SC, glicemia capilar, aferição de pressão, curativos, descarte de perfurocortantes; agente biológico"). O Claude monta a ficha (CBO, profissiografia, agentes por época com os seus critérios, roteiro de entrevista e documentos); confira e ajuste os agentes depois.</p>
+      <label class="campo campo-area"><span class="rotulo">Descrição</span><textarea rows={4} value={desc} onInput={(e) => setDesc(e.currentTarget.value)} /></label>
+      {desc.trim().length > 20 && <BotaoClaudeDireto rotulo="Criar a ficha com o Claude" sec maxTokens={32000}
+        instrucao={() => promptProfissaoDescricao(desc.trim())}
+        onResposta={async (t) => {
+          const o = lerJsonProfissao(t);
+          if (await profissaoExistente(o.nome) && !(await confirmar(`Já existe a ficha "${o.nome}". Substituir pela nova (${(o.agentes || []).length} agente(s))?`, { ok: 'Substituir' }))) return 'Ficha não salva: a existente foi mantida.';
+          await salvarProfissao(o); avisarAlteracao(); setDesc('');
+          return `Ficha "${o.nome}" criada com ${(o.agentes || []).length} agente(s). Confira abaixo, na lista.`;
+        }} />}
+    </details>
   );
 }

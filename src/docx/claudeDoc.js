@@ -6,7 +6,7 @@
 import { conferirTexto } from '../conferenciaTexto.js';
 import { Doc, carregar, finalizar, capaTecnica, blocoAssinatura, partes, enderecamentoTexto, linhasProcesso, figurasDoCaso, apendicesDoCaso, anexosDoCaso, textoIntegram, inserirAnexos, inserirApendices, dataPorExtenso } from './base.js';
 import { datasDasVistorias, reuEhInss } from '../schema.js';
-import { semRevisao, largurasAuto } from './ooxml.js';
+import { semRevisao, largurasAuto, emissaoIso, comDataEmissao } from './ooxml.js';
 import { termoDeclaracaoAutorizacao, assinaturaEmitentePpp } from './modelos.js';
 import { fichasFds } from './fdsQuadros.js';
 const ROMANOS_DOC = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
@@ -85,7 +85,7 @@ export function semPartesDoApp(md) {
     if (RE_LOCAL_DATA.test(t)) continue;
     out.push(l.replace(/\s*(?<=^|[.!?]\s*)(Integra(m)?|Seguem anexos)[^.]*?(Anexo|apêndice|registro fotográfico)[^.]*\./gi, ''));
   }
-  return out.join('\n').replace(/\[\[\s*data de emiss[ãa]o\s*\]\]/gi, dataPorExtenso(hojeIso()))
+  return out.join('\n').replace(/\[\[\s*data de emiss[ãa]o\s*\]\]/gi, dataPorExtenso(emissaoIso()))
     // perito do Juízo apresenta conclusão técnica, não "posição"
     .replace(/(,\s*)?\b([Aa]) posi[çc][ãa]o t[ée]cnica do perito[^:.]*?é a seguinte:/g, (m, virg, a) => (virg ? ', conclui-se' : a === 'A' ? 'Conclui-se' : 'conclui-se') + ' tecnicamente o seguinte:')
     .replace(/posi[çc][ãa]o t[ée]cnica do perito/gi, 'conclusão técnica')
@@ -182,6 +182,10 @@ export function markdownParaDoc(md, d, { marcas = {}, semQuebra = false } = {}) 
 
 // Word completo: capa no padrão (com os dados do caso), sumário, listas, corpo do Claude e assinatura
 export async function documentoDoClaude(caseId, mdOriginal) {
+  const c0 = (await (await import('../db.js')).db.records.get(caseId))?.data || {};
+  return comDataEmissao(c0.dataEmissao, () => documentoDoClaudeAgora(caseId, mdOriginal));
+}
+async function documentoDoClaudeAgora(caseId, mdOriginal) {
   // conferência automática: citações não usadas e lembretes esquecidos ficam em amarelo
   const { md, achados: conferencia } = conferirTexto(mdOriginal);
   const dados = await carregar(caseId);

@@ -5,7 +5,7 @@
 // IV – responsáveis pelas informações. Quem emite: empresa, cooperativa de trabalho ou o próprio segurado.
 // ======================================================================
 import { Doc, dataBR, credencial, finalizar, carregar, fimNaEmissao, hojeLocal } from './base.js';
-import { p, run } from './ooxml.js';
+import { p, run, emissaoIso } from './ooxml.js';
 import { avaliarPeriodos } from './conclusao.js';
 import { exposicaoNoVinculo, codigosDoAgente, tecnicaNoPeriodo, MARCOS_TECNICA, categoriaDoVinculo, lerAfastamentos } from '../enquadramento.js';
 import { empresaLimpa } from '../nomes.js';
@@ -206,7 +206,7 @@ export async function ppp(caseId, dadosProntos) {
   // ---------------- Seção IV ----------------
   d.h1('', 'Seção IV – Responsáveis pelas informações');
   d.texto('Declaramos, para todos os fins de direito, que as informações prestadas neste documento são verídicas e foram transcritas fielmente dos registros administrativos, das demonstrações ambientais e dos programas médicos de responsabilidade da empresa. É de nosso conhecimento que a prestação de informações falsas neste documento constitui crime de falsificação de documento público, nos termos do art. 297 do Código Penal, e, também, que tais informações são de caráter privativo do trabalhador, constituindo crime, nos termos da Lei nº 9.029/1995, práticas discriminatórias decorrentes de sua exigibilidade por outrem, bem como de sua divulgação para terceiros, ressalvado quando exigidas pelos órgãos públicos competentes.');
-  d.identificacao([['19 – Data de emissão do PPP', dataBR(hojeLocal())], ['20.1 – NIT / CPF do representante legal', v(c.pppRepresentanteNit) || (/Pr[oó]prio/.test(c.pppEmitente || '') ? v(c.pppNit) || v(c.autorCpf) : '') || '[[NIT]]'],
+  d.identificacao([['19 – Data de emissão do PPP', dataBR(emissaoIso())], ['20.1 – NIT / CPF do representante legal', v(c.pppRepresentanteNit) || (/Pr[oó]prio/.test(c.pppEmitente || '') ? v(c.pppNit) || v(c.autorCpf) : '') || '[[NIT]]'],
     ['20.2 – Nome do representante legal', v(c.pppRepresentante) || (/Pr[oó]prio/.test(c.pppEmitente || '') ? v(c.autorNome) : '[[representante legal]]')]]);
   d.add(p([run('_____________________________________')], { align: 'center', before: 480, after: 0 }));
   d.add(p([run(/Pr[oó]prio/.test(c.pppEmitente || '') ? 'Assinatura do segurado (emitente do PPP)' : 'Carimbo e assinatura do representante legal', { size: 9, color: '475569', np: true })], { align: 'center', after: 240 }));

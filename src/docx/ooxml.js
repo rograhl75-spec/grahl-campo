@@ -609,7 +609,12 @@ function imagemXml(rId, id, larguraCm, alturaCm) {
 
 // primeiro dia do mês por extenso como ordinal ("1º de março de 2026"), como na redação forense
 export const ordinalDia1 = (t) => String(t).replace(/^1 de /, '1º de ');
-export function dataExtenso(d = new Date()) {
+// data de emissão fixa do laudo (c.dataEmissao): gerar de novo uma cópia não muda a data do documento
+let dataFixa = '';
+export function usarDataEmissao(iso) { dataFixa = /^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? String(iso).slice(0, 10) : ''; }
+export function emissaoIso() { if (dataFixa) return dataFixa; const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+export async function comDataEmissao(iso, fn) { usarDataEmissao(iso); try { return await fn(); } finally { usarDataEmissao(''); } }
+export function dataExtenso(d = dataFixa ? new Date(`${dataFixa}T12:00:00`) : new Date()) {
   return ordinalDia1(d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' }));
 }
 

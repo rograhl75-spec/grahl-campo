@@ -24,6 +24,8 @@ import { profissaoDoCaso, PROFISSOES } from '../data/profissoes.js';
 import { createRecord, caseChildren } from '../db.js';
 import { CAMPOS_FDS, promptFds, lerJsonFds, aplicarFds, componentesDoTexto } from '../fds.js';
 import { PRODUTOS_REPRESENTATIVOS, fichaDoRepresentativo } from '../data/produtosRepresentativos.js';
+import { conferenciaLocal, linhaDoTempo, promptConferencia, lerConferencia, divergenciasParaPreliminares } from '../conferenciaCruzada.js';
+import { ehAssistenteTecnico } from '../schema.js';
 
 // Banco de profissões: carrega no caso os agentes avaliados, o CBO e a profissiografia já estudados
 const chaveAgente = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s*\(.*$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -129,6 +131,7 @@ export function Preparacao({ rec, dadosDoCaso = null }) {
         extra={(r) => (motorista
           ? <p class="dica">{ehVinculoMotorista(r) ? 'Veículo, entrevista do motorista e penosidade deste vínculo' : 'Entrevista deste vínculo (atividades, agentes e jornada; não é de motorista)'}: em <a href={`#/caso/${encodeURIComponent(rec.id)}/campo`}>2. Campo → Entrevista do segurado – vínculos</a>.</p>
           : <VeiculoDoPeriodo r={r} />)} />
+      {periodos.length > 0 && <ConferenciaCruzada rec={rec} periodos={periodos} />}
       {/* motorista: paradigmas e medições dos laudos dos autos ficam junto da entrevista, em 2. Campo */}
       {contextoLegal(rec.data).prev && <CarregarProfissao rec={rec} />}
       {contextoLegal(rec.data).prev && (
@@ -151,7 +154,7 @@ export function Preparacao({ rec, dadosDoCaso = null }) {
       <RecordList kind="documento" largo caseId={rec.id} campos={CAMPOS_DOC} titulo="Documentos técnicos analisados" novo="Adicionar documento" limite={5}
         resumo={(r) => [r.data.tipo, r.data.identificacao].filter(Boolean).join(' – ')} />
       <RecordList kind="epi" largo caseId={rec.id} campos={CAMPOS_EPI} titulo="Ficha de EPIs" novo="Adicionar EPI" compacto
-        resumo={(r) => [r.data.descricao, r.data.ca && `CA ${r.data.ca}`, r.data.dataEntrega].filter(Boolean).join(' · ')} />
+        resumo={(r) => [r.data.descricao, r.data.ca && `CA ${r.data.ca}`, r.data.dataEntrega, r.data.ref].filter(Boolean).join(' · ')} />
       <details class="secao-etapa largo" open={planejado}>
         <summary><b>Planejamento da {extraJ ? 'vistoria' : 'diligência'} e análise dos EPIs</b> <small class="dica">roteiro da vistoria, documentos a solicitar, equipamentos a levar</small></summary>
         <div class="bloco">
@@ -619,5 +622,77 @@ function IncluirRepresentativo({ rec }) {
       <button type="button" class="sec" disabled={!sel} onClick={incluir}>Incluir no caso</button>
       {msg && <span class="ok-msg">{msg}</span>}
     </div>
+  );
+}
+
+
+// Conferência cruzada CTPS × CNIS × PPP × LTCAT: linha do tempo e checagens locais (sem custo) e a leitura dos autos pelo Claude
+function ConferenciaCruzada({ rec, periodos }) {
+  const c = rec.data;
+  const prev = contextoLegal(c).prev;
+  const { vinculos, avisos } = conferenciaLocal(periodos);
+  const lt = linhaDoTempo(vinculos);
+  const [erro, setErro] = useState('');
+  const [msg, setMsg] = useState('');
+  let res = null;
+  try { res = c.conferenciaCruzada ? JSON.parse(c.conferenciaCruzada) : null; } catch { res = null; }
+  const divs = res?.divergencias || [];
+  const ordemG = { Alta: 0, 'Média': 1, Baixa: 2 };
+  const levar = async () => {
+    const { texto, n } = divergenciasParaPreliminares(divs, c.preliminares);
+    if (n) { await updateFields(rec.id, { preliminares: texto }); avisarAlteracao(); }
+    setMsg(n ? `✓ ${n} divergência(s) levada(s) para os pontos de atenção (Síntese).` : 'Essas divergências já estão nos pontos de atenção.');
+  };
+  return (
+    <details class="secao-etapa largo" open={avisos.length > 0 || divs.length > 0}>
+      <summary><b>Conferência cruzada dos documentos</b> {(avisos.length + divs.length) > 0 && <span class="contador">{avisos.length + divs.length}</span>} <small class="dica">CTPS × CNIS × PPP × LTCAT, vínculo por vínculo</small></summary>
+      <div class="bloco">
+        {lt && (
+          <div class="linha-tempo" aria-label="linha do tempo dos vínculos">
+            {lt.barras.map((b) => (
+              <div class="lt-linha" key={b.v}>
+                <span class="lt-rot">{b.v}</span>
+                <div class="lt-trilho">
+                  {prev && lt.marcos.map((m) => <span class="lt-marco" style={`left:${m.esq}%`} title={`${m.d.split('-').reverse().join('/')} – ${m.rotulo}`} />)}
+                  <span class={`lt-barra ${avisos.some((a) => a.v.split('/').includes(b.v)) || divs.some((d) => d.vinculo === b.v) ? 'lt-alerta' : ''}`} style={`left:${b.esq}%;width:${b.larg}%`}
+                    title={`${b.empresa}: ${dataBR(b.inicio)} a ${b.aberto ? 'atual' : dataBR(b.fim)}`} />
+                </div>
+                <small class="lt-emp">{b.empresa} · {dataBR(b.inicio)} a {b.aberto ? 'atual' : dataBR(b.fim)}</small>
+              </div>
+            ))}
+            <div class="lt-anos"><span>{lt.anoIni}</span>{prev && <small class="dica">traços: 28/04/1995 · 05/03/1997 · 03/12/1998 · 18/11/2003 · 13/11/2019</small>}<span>{lt.anoFim}</span></div>
+          </div>
+        )}
+        {avisos.length > 0 && <ul class="lista-avisos">{avisos.map((a) => <li>{a.texto}</li>)}</ul>}
+        <p class="dica">O Claude lê os autos guardados e confere, em cada vínculo, as datas e a função na CTPS, no CNIS e no PPP, o responsável técnico do PPP em cada período e se o LTCAT cobre a época do vínculo. Cada divergência vem com o evento e a página.</p>
+        <BotaoClaudeDireto rotulo={res ? 'Conferir de novo com o Claude' : 'Conferir os documentos com o Claude'} sec={!!res} anexos={() => anexosDosAutos(rec.id)} permitirArquivos rotuloArquivos="Anexar CTPS, CNIS, PPP ou LTCAT que não estão nos autos guardados"
+          instrucao={() => promptConferencia(vinculos, { assistente: ehAssistenteTecnico(c) })}
+          onResposta={async (t) => {
+            try { const r = lerConferencia(t); await updateFields(rec.id, { conferenciaCruzada: JSON.stringify(r), conferenciaEm: new Date().toISOString() }); avisarAlteracao(); setErro(''); return `${r.divergencias.length} divergência(s) encontrada(s).`; } catch (e) { setErro(e.message); return ''; }
+          }} />
+        {erro && <p class="erro-msg">{erro}</p>}
+        {res && (
+          <>
+            <p class="dica">Conferido em {new Date(c.conferenciaEm).toLocaleString('pt-BR')}.</p>
+            {res.linhas?.length > 0 && (
+              <div class="tabela-rolagem"><table class="tabela-conf">
+                <thead><tr><th>Vínculo</th><th>CTPS</th><th>CNIS</th><th>PPP</th><th>LTCAT</th><th>Situação</th></tr></thead>
+                <tbody>{res.linhas.map((l) => <tr class={/diverg/i.test(l.situacao) ? 'conf-div' : /falta/i.test(l.situacao) ? 'conf-falta' : ''}><td><b>{l.vinculo}</b> {l.empresa}</td><td>{l.ctps}</td><td>{l.cnis}</td><td>{l.ppp}</td><td>{l.ltcat}</td><td>{l.situacao}</td></tr>)}</tbody>
+              </table></div>
+            )}
+            {divs.length > 0 ? (
+              <>
+                <ul class="lista-avisos">{[...divs].sort((a, b) => (ordemG[a.gravidade] ?? 1) - (ordemG[b.gravidade] ?? 1)).map((d) => (
+                  <li><b>{d.gravidade === 'Alta' ? '🔴' : d.gravidade === 'Baixa' ? '⚪' : '🟠'} {d.vinculo} · {d.tipo}</b>: {d.descricao}{d.onde && <small class="dica"> ({d.onde})</small>}{d.sugestao && <><br /><small>→ {d.sugestao}</small></>}</li>
+                ))}</ul>
+                <div class="linha-botoes"><button type="button" class="mini" onClick={levar}>Levar as divergências para os pontos de atenção</button></div>
+              </>
+            ) : <p class="ok-msg">Nenhuma divergência entre os documentos.</p>}
+            {res.beneficios?.length > 0 && <p class="dica">Benefícios por incapacidade no CNIS: {res.beneficios.map((b) => `${b.especie} ${b.inicio} a ${b.fim}${b.vinculo ? ` (${b.vinculo})` : ''}`).join('; ')}. Confira o campo "Afastamentos" de cada vínculo.</p>}
+          </>
+        )}
+        {msg && <p class="ok-msg">{msg}</p>}
+      </div>
+    </details>
   );
 }

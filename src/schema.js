@@ -349,7 +349,7 @@ export const CAMPOS_PERIODO = [
   ['setor', 'Setor', 'text'],
   ['atividades', 'Atividades', 'area'],
   ['agentes', 'Agentes / enquadramento pretendido', 'area'],
-  ['fonte', 'Fonte (PPP, CTPS, CNIS, laudo...)', 'text'],
+  ['fonte', 'Fonte, com onde está nos autos (ex.: CTPS – ev. 1, OUT4, p. 12)', 'text'],
   ['categoriaSegurado', 'Categoria do segurado no período', 'select', CATEGORIAS_SEGURADO],
   ['local', 'Local de trabalho no período (endereço / cidade)', 'text'],
   ['cbo', 'CBO (para o PPP) – ex.: "9503-05 – Supervisor de manutenção eletromecânica"', 'text'],
@@ -421,7 +421,7 @@ export const CAMPOS_AGENTE_AVALIADO = [
 
 export const CAMPOS_DOC = [
   ['tipo', 'Tipo', 'select', TIPO_DOC],
-  ['identificacao', 'Identificação (ID / folhas / data)', 'text'],
+  ['identificacao', 'Identificação (emitente, data e onde está nos autos: ev., doc., p.)', 'text'],
   ['analise', 'Análise / o que consta', 'area'],
 ];
 
@@ -430,6 +430,7 @@ export const CAMPOS_EPI = [
   ['ca', 'CA', 'text'],
   ['dataEntrega', 'Data de entrega', 'date'],
   ['obs', 'Observações (validade do CA, assinatura, troca)', 'text'],
+  ['ref', 'Onde está nos autos (ex.: ev. 20, OUT3, p. 2)', 'text'],
 ];
 
 export const CAMPOS_EQUIP = [

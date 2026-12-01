@@ -83,11 +83,13 @@ export function Documentos({ rec, modo = 'laudo' }) {
     } catch (e) { setMsg('Erro: ' + e.message); } finally { setOcupado(''); }
   };
 
-  const recomendados = CATALOGO.filter((d) => d.rec(c));
+  // títulos e descrições com os termos do caso (vistoria × diligência; nome das etapas)
+  const catalogo = CATALOGO.map((d) => ({ ...d, titulo: ajustarEtapas(d.titulo, c), desc: ajustarEtapas(d.desc, c) }));
+  const recomendados = catalogo.filter((d) => d.rec(c));
   const principais = recomendados.filter(ehPrincipal);
   const peticoes = recomendados.filter((d) => PETICOES.includes(d.id));
   const outrosDoCaso = recomendados.filter((d) => !ehPrincipal(d) && !PETICOES.includes(d.id));
-  const outros = CATALOGO.filter((d) => !d.rec(c));
+  const outros = catalogo.filter((d) => !d.rec(c));
   const props = { ocupado, gerar, contas, contaSel, recId: rec.id, rec };
   // relatórios dos medidores: só quando o caso tem postos ou medições, ou houve vistoria no local
   const nPostos = useLive(async () => (await db.records.where('[caseId+kind]').equals([rec.id, 'posto']).toArray()).filter((r) => !r.deleted).length, [rec.id], 0);
@@ -867,7 +869,7 @@ function PendenciasDoc({ rec, onContagem }) {
   const [itens, setItens] = useState(null);
   const [ver, setVer] = useState(0);
   const [abertos, setAbertos] = useState({});
-  useEffect(() => { let vivo = true; pendenciasDoCaso(rec.id).then((x) => vivo && setItens(x.map((i) => ({ ...i, titulo: ajustarEtapas(i.titulo, rec.data), explicacao: i.explicacao && ajustarEtapas(i.explicacao, rec.data) })))).catch((e) => vivo && setItens({ erro: e.message })); return () => { vivo = false; }; }, [rec.id, ver]);
+  useEffect(() => { let vivo = true; pendenciasDoCaso(rec.id).then((x) => vivo && setItens(x.map((i) => ({ ...i, grupo: i.grupo && ajustarEtapas(i.grupo, rec.data), titulo: ajustarEtapas(i.titulo, rec.data), explicacao: i.explicacao && ajustarEtapas(i.explicacao, rec.data) })))).catch((e) => vivo && setItens({ erro: e.message })); return () => { vivo = false; }; }, [rec.id, ver]);
   const responder = async (alvo, campo, valor) => { if (alvo) await salvar(alvo, campo, valor); avisarAlteracao(); setVer((v) => v + 1); };
   if (!itens) return <div class="pendencias"><p class="dica">Conferindo as pendências…</p></div>;
   if (itens.erro) return <div class="pendencias"><p class="erro-msg">{itens.erro}</p></div>;

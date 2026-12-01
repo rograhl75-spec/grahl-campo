@@ -24,3 +24,26 @@ describe('pergunta sobre as gravações', () => {
     expect(montarPromptPergunta([{ nome: 'a', texto: '[00:01] oi' }, { nome: 'b', texto: 'x' }], 'EPI?')).toMatch(/### G2 – b/);
   });
 });
+
+import { nomeNoTexto, mesmoNome, semRepetidas, paraOPerito, prazoNoTexto as pz } from '../src/djen.js';
+describe('DJEN: o que é do perito', () => {
+  const P = 'Rogério Grahl';
+  it('não confunde com nome mais longo', () => {
+    expect(nomeNoTexto('EXEQUENTE: ANDERSON ROGERIO GRAHL EXECUTADO: ZILMA', P)).toBe(false);
+    expect(nomeNoTexto('ajuizada por ANDERSON ROGERIO GRAHL em desfavor', P)).toBe(false);
+    expect(nomeNoTexto('Intime-se o perito Rogério Grahl para, em 5 dias', P)).toBe(true);
+    expect(nomeNoTexto('PERITO: ROGERIO GRAHL', P)).toBe(true);
+    expect(mesmoNome('ANDERSON ROGERIO GRAHL', P)).toBe(false);
+    expect(mesmoNome('ROGERIO GRAHL', P)).toBe(true);
+    expect(pz('EXEQUENTE: ANDERSON ROGERIO GRAHL ... no prazo de 15 dias úteis', P).aoPerito).toBe(false);
+  });
+  it('une as repetidas e separa as que não são para o perito', () => {
+    const a = { digitos: '1', disponibilizacao: '2026-11-25', tipo: 'Intimação', texto: 'Texto X', destinatarios: ['A'] };
+    const l = semRepetidas([a, { ...a, destinatarios: ['B'] }]);
+    expect(l).toHaveLength(1);
+    expect(l[0].destinatarios).toEqual(['A', 'B']);
+    expect(paraOPerito({ texto: 'Pauta', tipo: 'Pauta de julgamento', destinatarios: [] }, P).minha).toBe(false);
+    expect(paraOPerito({ texto: 'x', tipo: 'Intimação', destinatarios: ['ROGERIO GRAHL'] }, P).minha).toBe(true);
+    expect(paraOPerito({ texto: 'intime-se o perito', tipo: 'Intimação', destinatarios: [] }, P, { processoCadastrado: true }).minha).toBe(true);
+  });
+});

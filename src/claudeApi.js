@@ -45,7 +45,7 @@ export const temClaude = () => !!configClaude().chave;
 function cliente(cfg) {
   const Anthropic = sdk.default;
   // dangerouslyAllowBrowser: o app é pessoal e a chave é do próprio usuário, guardada só no aparelho dele
-  return new Anthropic({ apiKey: cfg.chave, dangerouslyAllowBrowser: true, maxRetries: 2, timeout: 30 * 60 * 1000 });
+  return new Anthropic({ apiKey: cfg.chave, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 30 * 60 * 1000 });
 }
 
 // foto grande → JPEG com no máximo 1568 px no maior lado (limite útil do modelo para imagens)
@@ -212,8 +212,8 @@ export function economiaDoCache(modelo, uso) {
 // Pergunta ao Claude com a instrução do app e os anexos. Devolve { texto, uso, custo, modelo }.
 // onEtapa(texto) informa o andamento (envio dos arquivos, caracteres recebidos).
 export function perguntarClaude(opts = {}) { return enquanto(() => perguntarClaudeAgora(opts)); }
-async function perguntarClaudeAgora({ instrucao, anexos = [], web = false, maxTokens = 64000, onEtapa, simples = false, confirmarCusto } = {}) {
-  const cfgBase = configClaude();
+async function perguntarClaudeAgora({ instrucao, anexos = [], web = false, maxTokens = 64000, onEtapa, simples = false, confirmarCusto, cache } = {}) {
+  const cfgBase = { ...configClaude(), ...(cache ? { cache } : {}) };
   // simples: true (esforço baixo) ou 'medio' (leitura de números, que pede mais atenção)
   const cfg = simples ? { ...cfgBase, modelo: MODELO_SIMPLES.id, esforco: simples === 'medio' ? 'medium' : 'low' } : cfgBase;
   if (!cfg.chave) throw new Error('Configure a chave de API do Claude em Configurações → Claude (API).');
@@ -230,13 +230,17 @@ async function perguntarClaudeAgora({ instrucao, anexos = [], web = false, maxTo
     let usado = cfg; let resposta;
     try { resposta = await conversar(client, cfg, r.blocos, instrucao, web, maxTokens, onEtapa); }
     catch (e) {
-      // modelo barato indisponível na conta ou recusa sem alternativa no servidor: refaz com o modelo principal
-      if (!simples || e instanceof sdk.default.AuthenticationError || e instanceof sdk.default.RateLimitError) throw e;
+      // só o modelo barato indisponível na conta (404/permissão) ou a recusa justificam refazer com o modelo principal;
+      // queda de conexão, tempo esgotado etc. não: o reenvio seria cobrado de novo sem que o usuário saiba
+      const S = sdk.default;
+      const indisponivel = e instanceof S.NotFoundError || e instanceof S.PermissionDeniedError || /recusou o pedido/.test(String(e.message || ''));
+      if (!simples || !indisponivel) throw e;
+      const est2 = estimarCustoEntrada({ modelo: cfgBase.modelo, cache: cfgBase.cache, tokens: r.tokens, tokensFixos: r.tokensFixos, chaves: r.chaves, instrucao });
+      if (confirmarCusto && !(await confirmarCusto(`O modelo econômico não conseguiu responder. Refazer com o modelo principal custa cerca de US$ ${est2.custo.toFixed(2).replace('.', ',')} (mais a resposta). Continuar?`))) throw new Error('Envio cancelado.');
       onEtapa?.('Refazendo com o modelo principal…');
       usado = cfgBase;
       resposta = await conversar(client, cfgBase, r.blocos, instrucao, web, maxTokens, onEtapa);
     }
-    if (simples && resposta.recusada) { onEtapa?.('Refazendo com o modelo principal…'); usado = cfgBase; resposta = await conversar(client, cfgBase, r.blocos, instrucao, web, maxTokens, onEtapa); }
     for (const k of r.chaves) ultimoEnvio.set(k, Date.now());
     return { ...resposta, avisos: r.avisos, custo: custoEstimado(usado.modelo, resposta.uso, usado.cache), economia: economiaDoCache(usado.modelo, resposta.uso) };
   } catch (e) {
@@ -319,6 +323,6 @@ function mensagemDeErro(e) {
 
 // teste rápido da chave (Configurações)
 export async function testarClaude() {
-  const r = await perguntarClaude({ instrucao: 'Responda apenas: OK', maxTokens: 2000 });
+  const r = await perguntarClaude({ instrucao: 'Responda apenas: OK', maxTokens: 2000, simples: true });
   return r;
 }

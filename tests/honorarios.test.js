@@ -14,8 +14,8 @@ beforeAll(() => {
 });
 describe('honorários das perícias judiciais', () => {
   it('sistema pelo número do processo', () => {
-    expect(sistemaDoProcesso('5014961-88.2019.4.04.7001')).toMatchObject({ sistema: 'eproc', tribunal: 'TRF4' });
-    expect(sistemaDoProcesso('0000975-04.2025.8.16.0138')).toMatchObject({ sistema: 'Projudi', tribunal: 'TJPR' });
+    expect(sistemaDoProcesso('5011111-44.2019.4.04.7001')).toMatchObject({ sistema: 'eproc', tribunal: 'TRF4' });
+    expect(sistemaDoProcesso('0000111-55.2025.8.16.0001')).toMatchObject({ sistema: 'Projudi', tribunal: 'TJPR' });
     expect(sistemaDoProcesso('0000123-45.2025.5.09.0019')).toMatchObject({ sistema: 'PJe', tribunal: 'TRT9' });
     expect(valorReais('R$ 1.234,56')).toBe(1234.56);
   });

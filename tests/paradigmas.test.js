@@ -89,7 +89,8 @@ describe('quadros do parecer com paradigmas', async () => {
     // certificado do paradigma fora da época da medição: cita-se só o instrumento, sem pendência (critério do signatário)
     expect(xml).not.toContain('VERIFICAR: certificado');
     expect(xml).toContain('Dosímetro');
-    expect(xml).toContain('87,82'); // NEN 12 h: 84,9 + 16,61·log(1,5)
+    expect(xml).toContain('87,8'); // NEN 12 h: 84,9 + 16,61·log(1,5) = 87,82 → uma casa decimal
+    expect(xml).not.toContain('87,82');
     expect(xml).toContain('Cód. 1.1.5');
     expect(xml).toContain('ISO 2631-1');
     expect(xml).toContain('NR-15, Anexo 8');

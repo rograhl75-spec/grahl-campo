@@ -184,8 +184,8 @@ describe('exportar a base de paradigmas', () => {
 describe('base: citação montada e importação pelo código', () => {
   it('monta a citação sem o campo e atualiza o paradigma existente com o mesmo código', async () => {
     const { citacaoDe, importarBaseJson } = await import('../src/paradigmas.js');
-    expect(citacaoDe({ processo: '5000317-98.2015.4.04.7028/PR', vara: 'Juízo A (origem: 1ª Vara)', dataMedicao: '21/11/2025', fonteTipo: 'Judicial' }))
-      .toBe('Proc. 5000317-98.2015.4.04.7028 – Juízo A – 21/11/2025');
+    expect(citacaoDe({ processo: '5000222-33.2015.4.04.7099/PR', vara: 'Juízo A (origem: 1ª Vara)', dataMedicao: '21/11/2025', fonteTipo: 'Judicial' }))
+      .toBe('Proc. 5000222-33.2015.4.04.7099 – Juízo A – 21/11/2025');
     await db.records.clear();
     const r = await createRecord('paradigma', null, { codigo: 'M21', marca: 'Volvo', modelo: 'NH 380' });
     await importarBaseJson({ veiculos: [{ id: 'M21', identificacao: { epoca_fabricacao: '1998–2010' } }] }, { versao: 2000000000 });

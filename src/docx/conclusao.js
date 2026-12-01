@@ -155,7 +155,7 @@ export function avaliarPeriodos(dados) {
           itens.push({ t: 'Ruído: [[informe o tempo diário de condução do vínculo para calcular o NEN do paradigma]]', cod, sup: false, ruido: true, pendente: true });
         } else if (isFinite(x)) {
           const sup = superaLimite(x, lim);
-          itens.push({ t: `Ruído: ${crit}${crit === 'NEN' && val.q === 3 ? ' (q = 3, NHO-01)' : ''} ${fmt(x, 1)} dB(A) ${sup ? '>' : '≤'} ${lim} dB(A) – ${sup ? 'supera' : 'não supera'}`, cod, sup, ruido: true });
+          itens.push({ t: `Ruído: ${crit} ${fmt(x, 1)} dB(A) ${sup ? '>' : '≤'} ${lim} dB(A) – ${sup ? 'supera' : 'não supera'}`, cod, sup, ruido: true });
           if (sup) algum = true;
         }
       }
@@ -215,7 +215,7 @@ export function resultadoSubperiodo(s, penoso) {
 // penosidade: (r) => true | false | null – quando informada, a penosidade entra no resultado de cada subperíodo
 export function conclusaoPrevidenciaria(d, dados, { tituloQuadro = 'Conclusão por período', resumoPenosidade = true, penosidade = null } = {}) {
   const av = avaliarPeriodos(dados);
-  if (!av.length) { d.redigir('cadastre os vínculos na etapa 1. Autos.'); return; }
+  if (!av.length) { d.redigir(`cadastre os vínculos na etapa 1. ${dados.c?.tipoAtuacao === 'Extrajudicial' ? 'Documentos' : 'Autos'}.`); return; }
   const penDe = (r) => (penosidade ? penosidade(r) : null);
   // uma linha por período; uma coluna por tipo (categoria, biológicos, químicos, físicos), com os agentes que
   // caracterizam agrupados pelo código; os que não caracterizam ficam no item de avaliação (fonte do quadro)

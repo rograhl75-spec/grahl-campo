@@ -10,7 +10,7 @@ import { paginasDeRelatorio, faixaDePaginas } from './apendices.js';
 const digitos = (t) => String(t || '').replace(/\D/g, '');
 const semAcento = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-// "Proc. 5000406-87.2016.4.04.7028" → "500040687201" (nº + dígito + ano: identifica o processo)
+// "Proc. 5000111-22.2016.4.04.7099" → "5000111222016" (nº + dígito + ano: identifica o processo)
 export function chaveProcesso(p) {
   const d = digitos(p);
   return d.length >= 13 ? d.slice(0, 13) : '';

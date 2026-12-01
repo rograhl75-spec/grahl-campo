@@ -3,7 +3,7 @@
 // inflamáveis, explosivos): registradas no LTCAT como fato técnico, pelos critérios da NR-16 e da NR-10, sem
 // alterar o enquadramento do período (que segue o Anexo IV) – a apreciação é da autoridade administrativa ou
 // judicial, e os entendimentos dos tribunais ficam no item de jurisprudência. O PPP só remete ao LTCAT, nas
-// observações, e o código GFIP não muda. A partir de 13/11/2019, a redação do art. 201, § 1º, II, da
+// observações, e o código do PPP (Tabela 02 do eSocial) não muda. A partir de 13/11/2019, a redação do art. 201, § 1º, II, da
 // Constituição (EC nº 103/2019) fala só em agentes químicos, físicos e biológicos prejudiciais à saúde.
 // ======================================================================
 import { agenteNoVinculo } from './enquadramento.js';
@@ -110,7 +110,7 @@ export function secaoIntegridade(d, dados, sub) {
   return true;
 }
 
-// observação do PPP: remete ao LTCAT; não altera o código GFIP
+// observação do PPP: remete ao LTCAT; não altera o código do PPP (Tabela 02 do eSocial)
 export function obsPppIntegridade(dados) {
   const cs = condicoesIntegridade(dados);
   if (!cs.length) return [];

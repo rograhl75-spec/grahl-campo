@@ -9,7 +9,7 @@ describe('paradigma extrajudicial (LGPD)', () => {
     expect(dadosParaVeiculo(d).fonte.cliente).toBe('Fulano de Tal – Transportes X'); // exporta para o usuário saber a origem
   });
   it('judicial continua citando processo e vara', () => {
-    expect(citacaoDe({ data: { fonteTipo: 'Judicial', processo: '5000317-98.2015.4.04.7028', vara: 'Vara Federal de Telêmaco Borba/PR', dataMedicao: '21/11/2025' } }))
-      .toBe('Proc. 5000317-98.2015.4.04.7028 – Vara Federal de Telêmaco Borba/PR – 21/11/2025');
+    expect(citacaoDe({ data: { fonteTipo: 'Judicial', processo: '5000222-33.2015.4.04.7099', vara: 'Vara Federal de Exemplo/PR', dataMedicao: '21/11/2025' } }))
+      .toBe('Proc. 5000222-33.2015.4.04.7099 – Vara Federal de Exemplo/PR – 21/11/2025');
   });
 });

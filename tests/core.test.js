@@ -99,11 +99,11 @@ describe('mapeamento do app antigo', () => {
 import { sugerirLimpeza } from '../src/organizar.js';
 describe('organizar nomes importados', () => {
   it('separa CPF e CNPJ do nome e guarda o original', () => {
-    const r = sugerirLimpeza({ autorNome: 'Marcia Fernanda Marcelino, CPF 033.452.159-93', reuNome: 'Instituto da Coluna S/S Ltda, 21.331.753/0001-50, e os sócios Fulano' });
-    expect(r.autorNome).toBe('Marcia Fernanda Marcelino');
-    expect(r.autorCpf).toBe('033.452.159-93');
-    expect(r.reuNome).toBe('Instituto da Coluna S/S Ltda');
-    expect(r.reuCnpj).toBe('21.331.753/0001-50');
+    const r = sugerirLimpeza({ autorNome: 'Fulana de Tal Exemplo, CPF 123.456.789-09', reuNome: 'Clínica Exemplo S/S Ltda, 11.222.333/0001-81, e os sócios Fulano' });
+    expect(r.autorNome).toBe('Fulana de Tal Exemplo');
+    expect(r.autorCpf).toBe('123.456.789-09');
+    expect(r.reuNome).toBe('Clínica Exemplo S/S Ltda');
+    expect(r.reuCnpj).toBe('11.222.333/0001-81');
     expect(r.observacoes).toContain('os sócios Fulano');
     expect(sugerirLimpeza({ autorNome: 'Fulano', reuNome: 'Empresa Ltda' })).toBe(null);
   });

@@ -8,6 +8,7 @@ import { baixarArquivo } from '../backup.js';
 import { dataBR } from '../docx/reports.js';
 import { updateFields } from '../db.js';
 import { avisarAlteracao } from '../sync.js';
+import { confirmar } from './dialogo.jsx';
 
 const SISTEMAS = [['eproc', 'eproc', 's-eproc'], ['Projudi', 'Projudi', 's-projudi'], ['PJe', 'PJe', 's-pje'], ['Outro', 'Outros sistemas', 's-outro']];
 const CLS_SIT = { 'A receber': 'h-receber', 'Adiantamento recebido': 'h-parcial', 'Alvará / requisição expedido': 'h-alvara', Quitado: 'h-ok', 'Sem honorários / dispensado': 'h-sem' };
@@ -139,16 +140,18 @@ function InvestigarTodos({ linhas, setMsg }) {
   if (!temClaude()) return <p class="aviso-txt">Para investigar nos autos (um processo ou todos de uma vez), configure a chave do Claude neste aparelho: <a href="#/config/claude">Configurações → Claude (API)</a>. A chave fica só no aparelho em que foi cadastrada.</p>;
   const rodar = async () => {
     setRodando(true); setLog([]); setParar(false);
+    // separa pela contagem dos registros (sem baixar os PDFs) e confirma o lote uma vez, antes de começar
     const comAutos = [], semAutos = [];
-    for (const x of linhas) ((await anexosDosAutos(x.id)).length ? comAutos : semAutos).push(x);
+    for (const x of linhas) ((await db.records.where('[caseId+kind]').equals([x.id, 'anexo']).toArray()).some((r) => !r.deleted && r.data.descricao === 'autos') ? comAutos : semAutos).push(x);
     const add = (t) => setLog((l) => [...l, t]);
+    if (comAutos.length && !(await confirmar(`Vou enviar ao Claude os autos de ${comAutos.length} processo(s), um por vez. Cada envio costuma custar entre US$ 0,30 e 2, conforme o tamanho dos autos (sem cache, pois cada processo é lido uma vez só). Continuar?`, { ok: 'Investigar', cancelar: 'Cancelar' }))) { setRodando(false); return; }
     if (semAutos.length) add(`Sem os autos guardados no caso (anexe em 1. Autos → A ou use o botão do processo): ${semAutos.map((x) => x.numero).join(', ')}.`);
     let ok = 0;
     for (const [i, x] of comAutos.entries()) {
       if (window.__pararHon) { add('Interrompido.'); break; }
       add(`(${i + 1}/${comAutos.length}) ${x.numero} – lendo os autos…`);
       try {
-        const r = await perguntarClaude({ instrucao: promptInvestigarHonorarios(await db.records.get(x.id)), anexos: await anexosDosAutos(x.id), maxTokens: 16000 });
+        const r = await perguntarClaude({ instrucao: promptInvestigarHonorarios(await db.records.get(x.id)), anexos: await anexosDosAutos(x.id), maxTokens: 16000, cache: 'nao' });
         const a = await aplicarInvestigacaoHonorarios(x.id, r.texto);
         if (a.fixado) ok++;
         add(a.fixado ? `✓ ${x.numero}: valor fixado ${a.fixado}.` : `• ${x.numero}: não encontrado nos autos. ${a.observacao}`);

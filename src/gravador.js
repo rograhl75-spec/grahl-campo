@@ -81,19 +81,26 @@ export async function iniciarGravacao(caseId, n, { chamada = false } = {}) {
 export function pararGravacao() {
   const g = atual;
   if (!g) return Promise.resolve(null);
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     g.mr.onstop = async () => {
+     try {
       g.stream.getTracks().forEach((t) => t.stop());
       if (g.ch) { g.ch.extras.forEach((x) => x.getTracks().forEach((t) => t.stop())); try { await g.ch.ctx.close(); } catch { /* ok */ } }
       try { await g.wake?.release(); } catch { /* ok */ }
       atual = null;
       avisar();
       const blob = new Blob(g.partes, { type: g.mime });
-      await setMeta(PARCIAL, null);
-      if (!blob.size) return resolve(null);
+      if (!blob.size) { await setMeta(PARCIAL, null); return resolve(null); }
       const fim = Date.now();
+      // a cópia de segurança só é apagada depois que o áudio foi salvo no caso: se salvar falhar (aparelho sem
+      // espaço), o áudio continua recuperável ao reabrir o app
+      try { await setMeta(PARCIAL, { blob, mime: g.mime, caseId: g.caseId, n: g.n, inicio: g.inicio, fim }); } catch { /* sem espaço: segue tentando salvar */ }
       const r = await salvarAudio({ blob, mime: g.mime, caseId: g.caseId, n: g.n, inicio: g.inicio, fim, chamada: !!g.ch });
+      await setMeta(PARCIAL, null);
       resolve({ ...r, seg: (fim - g.inicio) / 1000 });
+     } catch (e) {
+      reject(new Error(`Não foi possível salvar a gravação (${e.message || e}). Ela fica guardada como cópia de segurança e é recuperada ao reabrir o app; libere espaço no aparelho.`));
+     }
     };
     try { g.mr.requestData?.(); g.mr.stop(); } catch { g.mr.onstop(); }
   });
@@ -104,8 +111,9 @@ export async function recuperarGravacao() {
   if (atual) return null;
   const p = await getMeta(PARCIAL);
   if (!p || !p.blob || !p.blob.size) return null;
-  await setMeta(PARCIAL, null);
   const caso = await db.records.get(p.caseId);
-  if (!caso) return null;
-  return salvarAudio({ ...p, recuperado: true });
+  if (!caso) { await setMeta(PARCIAL, null); return null; }
+  const r = await salvarAudio({ ...p, recuperado: true });
+  await setMeta(PARCIAL, null);
+  return r;
 }

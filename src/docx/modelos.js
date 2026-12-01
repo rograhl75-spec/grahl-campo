@@ -26,6 +26,7 @@ import { fichasFds } from './fdsQuadros.js';
 import { secaoIntegridade, condicoesIntegridade, TITULO_INTEGRIDADE } from '../integridade.js';
 import { quadroCaracteristicasQuimicos, quadroArt68, bancoDoAgente, anexoQuantitativo, agentesDoArt68, efeitosDaFds } from './agentesQuadros.js';
 import { empresaLimpa } from '../nomes.js';
+import { ehAjg, estimativaHonorarios } from '../honorarios.js';
 
 const v = (x) => (x === undefined || x === null ? '' : String(x).trim());
 
@@ -1194,6 +1195,18 @@ export async function peticaoAgendamento(caseId) {
 // ======================================================================
 // MAJORAÇÃO DE HONORÁRIOS (padrão: petições 5015376-66.2022 e 5002237-15.2026)
 // ======================================================================
+// quadro da estimativa de horas técnicas e despesas (proposta e majoração sem AJG)
+function quadroEstimativaHonorarios(d, est) {
+  const h = (x) => (isFinite(x) && x > 0 ? String(x).replace('.', ',') : '[[h]]');
+  d.quadro('Estimativa de horas técnicas e despesas', [['Item', 'Quantidade', 'Valor'],
+    ...est.etapas.map(([t, x]) => [t, `${h(x)} h`, isFinite(x) && isFinite(est.valorHora) ? moeda(x * est.valorHora) : '']),
+    ['Subtotal – horas técnicas', `${h(est.horas)} h × ${isFinite(est.valorHora) ? moeda(est.valorHora) : '[[valor da hora]]'}`, isFinite(est.tecnicos) ? moeda(est.tecnicos) : '[[valor]]'],
+    ...(isFinite(est.deslocamento) ? [['Deslocamento (combustível e uso do veículo)', `${String(est.km).replace('.', ',')} km × ${moeda(est.valorKm)}`, moeda(est.deslocamento)]] : []),
+    ...(isFinite(est.outras) && est.outras > 0 ? [[v(est.descricao) || 'Outras despesas (pedágio, hospedagem, alimentação)', '', moeda(est.outras)]] : []),
+    ['Total', '', isFinite(est.total) ? moeda(est.total) : '[[total]]']],
+  { larguras: [0.55, 0.22, 0.23], alinhar: 'left' });
+}
+
 export async function peticaoMajoracao(caseId) {
   const dados = await carregar(caseId);
   const { c, perfil } = dados;
@@ -1207,10 +1220,14 @@ export async function peticaoMajoracao(caseId) {
   const fixados = lerValor(c.honorariosFixados);
   const mult = Number(c.honorariosMultiplicador || 2);
   const cjf = fundamentoCJF(c);
+  // AJG: a majoração é pedida em múltiplos da tabela; sem AJG: pela estimativa de horas técnicas e despesas
+  const ajg = ehAjg(c);
+  const est = { ...estimativaHonorarios(c), descricao: c.honDespesasDescricao };
   sec('Dos honorários fixados');
   const tabCJF = /delegada|Juizado Especial Federal/i.test(c.justica || '') ? 'Tabela V' : 'Tabela II';
   const vezesFix = isFinite(fixados) && isFinite(tabela) && tabela > 0 ? Math.round(fixados / tabela) : 1;
-  d.texto(`No ${v(c.honorariosItem) || '[[item]]'} do referido despacho, os honorários periciais foram fixados em ${isFinite(fixados) ? moeda(fixados) : '[[valor]]'}, ${!isFinite(tabela) ? '[[confira no despacho a relação com o valor máximo da tabela]]' : vezesFix > 1 ? `correspondentes a ${vezesFix === 2 ? 'duas' : vezesFix} vezes o valor máximo` : 'valor máximo'} ${cjf ? `previsto na ${tabCJF} do Anexo Único da Resolução nº 305/2014 do Conselho da Justiça Federal, na redação da Resolução CJF nº 937, de 22/01/2025` : 'previsto na tabela aplicável [[norma do tribunal]]'}.`);
+  if (!ajg) d.texto(`No ${v(c.honorariosItem) || '[[item]]'} do referido despacho, os honorários periciais foram fixados em ${isFinite(fixados) ? `${moeda(fixados)} (${reaisPorExtenso(fixados)})` : '[[valor]]'}, valor que não remunera o tempo técnico e as despesas que a perícia exige, conforme demonstrado a seguir.`);
+  else d.texto(`No ${v(c.honorariosItem) || '[[item]]'} do referido despacho, os honorários periciais foram fixados em ${isFinite(fixados) ? moeda(fixados) : '[[valor]]'}, ${!isFinite(tabela) ? '[[confira no despacho a relação com o valor máximo da tabela]]' : vezesFix > 1 ? `correspondentes a ${vezesFix === 2 ? 'duas' : vezesFix} vezes o valor máximo` : 'valor máximo'} ${cjf ? `previsto na ${tabCJF} do Anexo Único da Resolução nº 305/2014 do Conselho da Justiça Federal, na redação da Resolução CJF nº 937, de 22/01/2025` : 'previsto na tabela aplicável [[norma do tribunal]]'}.`);
 
   const fora = c.foraDomicilio === 'Sim';
   if (fora) {
@@ -1250,8 +1267,13 @@ export async function peticaoMajoracao(caseId) {
   }
 
   sec('Do fundamento para a majoração');
+  if (!ajg) {
+    d.texto('Não sendo a parte beneficiária da gratuidade da justiça, os honorários periciais não se sujeitam aos valores das tabelas de remuneração com recursos públicos (art. 95, § 3º, do CPC), devendo remunerar adequadamente o trabalho técnico, o tempo e as despesas do perito (art. 95, *caput*, e art. 465, § 2º, do CPC). A estimativa abaixo considera as etapas da perícia, o deslocamento e as despesas necessárias:');
+    quadroEstimativaHonorarios(d, est);
+    if (!est.completa) d.redigir('preencha as horas, o valor da hora e as despesas em 1. Autos → Dados do caso → Honorários.');
+  }
   const criterios = ['a especialização e a complexidade do trabalho, distinto da generalidade das perícias (inciso I)', fora && 'o deslocamento que justifica indenização (inciso III)'].filter(Boolean);
-  if (cjf) {
+  if (!ajg) { /* fundamento já exposto: estimativa de horas e despesas */ } else if (cjf) {
     d.texto(`O art. 28, § 1º, da Resolução CJF nº 305/2014 (incluído pela Resolução CJF nº 575/2019) autoriza o juiz, em situações excepcionais e mediante decisão fundamentada, a arbitrar os honorários até o limite de 3 (três) vezes o valor máximo previsto no anexo, observados os critérios ali enumerados. No caso, ${criterios.length > 1 ? `estão presentes ${criterios.join(' e ')}` : `está presente ${criterios[0]}`}, o que justifica a fixação ${mult === 3 ? 'no patamar máximo admitido pela norma' : 'acima do limite da tabela'}.`);
     d.redigir('se houver, acrescentar os demais critérios do § 1º presentes no caso: ausência de outro profissional cadastrado (II), uso de instalações ou equipamentos próprios (IV), perícia em mais de uma localidade (VI) ou outra peculiaridade (VII).');
   } else {
@@ -1259,6 +1281,14 @@ export async function peticaoMajoracao(caseId) {
   }
 
   sec('Do pedido');
+  if (!ajg) {
+    const tot = est.total;
+    if (isFinite(tot) && isFinite(fixados) && tot <= fixados) d.texto(`[[VERIFICAR: a estimativa (${moeda(tot)}) não supera o valor já fixado (${moeda(fixados)}).]]`);
+    d.texto(`Diante do exposto, requer-se a majoração dos honorários periciais para ${isFinite(tot) ? `${moeda(tot)} (${reaisPorExtenso(tot)})` : '[[valor da estimativa]]'}, conforme a estimativa de horas técnicas e despesas apresentada.`);
+    if (!v(c.dataDiligencia)) d.texto(`A data e o horário da vistoria serão informados oportunamente${v(c.itensVistoria) ? `, para os fins ${/[e,]/.test(c.itensVistoria) ? 'dos itens' : 'do item'} ${c.itensVistoria} do despacho` : ''}.`);
+    fecho(d, dados);
+    return finalizar(d, { titulo: 'Petição – majoração de honorários', arquivo: 'Peticao_majoracao_honorarios', c });
+  }
   const pedido = isFinite(tabela) ? mult * tabela : NaN;
   if (isFinite(pedido) && isFinite(fixados) && pedido <= fixados) d.texto(`[[VERIFICAR: o valor pedido (${moeda(pedido)}) não supera o já fixado (${moeda(fixados)}); confira o multiplicador e a tabela.]]`);
   d.texto(`Diante do exposto, requer-se a majoração dos honorários periciais para ${VEZES[mult] || mult} vezes o valor máximo da ${cjf ? tabCJF : 'tabela'}, ou seja, ${isFinite(pedido) ? `${moeda(pedido)} (${reaisPorExtenso(pedido)}) (${mult} × ${moeda(tabela)})` : '[[valor]]'}${cjf ? `, nos termos do art. 28, § 1º, da Resolução CJF nº 305/2014 e da ${tabCJF} do seu Anexo Único, na redação da Resolução CJF nº 937/2025` : ''}.`);
@@ -1379,10 +1409,9 @@ export async function peticaoHonorarios(caseId, { conta } = {}) {
   d.texto(`Em atenção ao art. 465, § 2º, II e III, do CPC, apresenta ${v(perfil.curriculoUrl) && !/^anexo$/i.test(v(perfil.curriculoUrl)) ? `currículo, com a comprovação da especialização, disponível em ${perfil.curriculoUrl}` : 'currículo, com a comprovação da especialização, em anexo'}, e indica para as intimações pessoais os contatos profissionais: ${[v(perfil.email) && `e-mail ${perfil.email}`, v(perfil.telefone) && `telefone ${perfil.telefone}`].filter(Boolean).join('; ') || '[[e-mail e telefone – cadastre em Configurações → Meus dados]]'}.`);
   d.h1('2.', 'Da proposta de honorários', { novaPagina: false });
   d.texto(`A perícia envolve ${(c.objeto || []).join(', ').toLowerCase() || '[[objeto]]'}${dados.periodos.length ? `, abrangendo ${dados.periodos.length} ${dados.periodos.length === 1 ? 'período' : 'períodos'} de trabalho` : ''}${dados.quesitos.length ? ` e ${dados.quesitos.length} ${dados.quesitos.length === 1 ? 'quesito formulado' : 'quesitos formulados'}` : ''}. A estimativa considera as etapas abaixo:`);
-  d.quadro('Estimativa de horas técnicas', [['Etapa', 'Horas'], ['Análise dos autos e planejamento', '[[h]]'], ['Deslocamento', '[[h]]'],
-    ['Diligência, vistoria e avaliações ambientais', '[[h]]'], ['Elaboração do laudo e respostas aos quesitos', '[[h]]'], ['Total', '[[h]]']],
-  { larguras: [0.75, 0.25] });
-  const prop = lerValor(c.honorariosFixados);
+  const estP = { ...estimativaHonorarios(c), descricao: c.honDespesasDescricao };
+  quadroEstimativaHonorarios(d, estP);
+  const prop = isFinite(lerValor(c.honorariosFixados)) ? lerValor(c.honorariosFixados) : estP.total;
   d.texto(`Propõe-se o valor de **${isFinite(prop) ? `${moeda(prop)} (${reaisPorExtenso(prop)})` : '[[R$ valor]]'}**.`);
   if (c.justica === 'Justiça do Trabalho') {
     // na Justiça do Trabalho o adiantamento não pode ser exigido (CLT, art. 790-B, § 3º): a conta vai só no pedido de pagamento

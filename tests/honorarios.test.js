@@ -77,3 +77,18 @@ describe('etapa do honorário', () => {
     expect(etapaHonorario(prev, { fixado: 724, recebido: 724 }, '2026-12-01').etapa).toBe('Recebido');
   });
 });
+
+import { ehAjg, estimativaHonorarios } from '../src/honorarios.js';
+describe('honorários: AJG × estimativa', () => {
+  it('AJG pela justiça ou pelo campo', () => {
+    expect(ehAjg({ justica: 'Justiça Federal' })).toBe(true);
+    expect(ehAjg({ justica: 'Justiça Estadual' })).toBe(false);
+    expect(ehAjg({ justica: 'Justiça Estadual', honorariosAjg: 'Sim' })).toBe(true);
+  });
+  it('soma horas, deslocamento e despesas', () => {
+    const e = estimativaHonorarios({ honHorasAnalise: '4', honHorasDeslocamento: '6', honHorasDiligencia: '3', honHorasLaudo: '12', honValorHora: '250,00', honKm: '400', honValorKm: '1,50', honOutrasDespesas: '180' });
+    expect(e.horas).toBe(25);
+    expect(e.tecnicos).toBe(6250);
+    expect(e.total).toBe(6250 + 600 + 180);
+  });
+});

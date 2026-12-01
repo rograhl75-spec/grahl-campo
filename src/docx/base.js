@@ -8,7 +8,7 @@ import { resumoMedicao, calculados } from '../medicoes.js';
 import { nen, num, fmt, fatorQ, doseJornada, horasDia, fmtHoras } from '../calc.js';
 import { ORIGEM_QUESITO, contextoLegal, ehSuplementar , reuEhInss, localVistoria, vistoriasDoCaso, datasDasVistorias, variasVistorias, semDocsEmpresa } from '../schema.js';
 import { tempoConducao } from './penosidade.js';
-import { Doc, p, run, rich, montarDocx, ordinalDia1, FONTES_EMBUTIDAS, M, semRevisao } from './ooxml.js';
+import { Doc, p, run, rich, montarDocx, ordinalDia1, FONTES_EMBUTIDAS, M, semRevisao, emissaoIso } from './ooxml.js';
 import { nenParaJornada, certificadoVencido, rotuloParadigma, citacaoDe, num as numP, vibracaoDoParadigma, semNotas, deTerceiro, fonteDosParadigmas } from '../paradigmas.js';
 
 export const PERFIL_ID = 'perfil';
@@ -1265,7 +1265,8 @@ export function inserirAnexos(d, anexos) {
 
 // LTCAT e PPP: vínculo em aberto termina na data de emissão do documento (em vez de "atual")
 export function fimNaEmissao(dados) {
-  const hoje = hojeLocal();
+  // vínculo em aberto termina na data de emissão do documento (a fixada no caso, se houver)
+  const hoje = emissaoIso() || hojeLocal();
   // em aberto: fim vazio ou texto ("atual", "atualmente", "até a presente data"…) em vez de data
   const aberto = (f) => !/^\d{4}-\d{2}-\d{2}$/.test(String(f || '').trim());
   return { ...dados, periodos: dados.periodos.map((r) => (aberto(r.data.fim) ? { ...r, data: { ...r.data, fim: hoje, fimNaEmissao: true } } : r)) };

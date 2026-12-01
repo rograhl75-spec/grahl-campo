@@ -196,3 +196,21 @@ export async function aplicarInvestigacaoHonorarios(caseId, texto) {
   if (Object.keys(nov).length) await updateFields(caseId, nov);
   return { gravados: Object.keys(nov).filter((k) => k !== 'honObs'), fixado: nov.honorariosFixados || d.honorariosFixados || '', observacao: String(o.observacao || '') };
 }
+
+
+// ---------- honorários: AJG (tabela) × estimativa de horas e despesas ----------
+// AJG: paga pela tabela (Res. CJF 305/2014 ou a do tribunal); sem AJG: valor pela estimativa de horas técnicas e despesas
+export const ehAjg = (c = {}) => (c.honorariosAjg ? c.honorariosAjg === 'Sim' : /Federal|delegada/i.test(c.justica || ''));
+const nBR = (x) => { const t = String(x ?? '').trim(); if (!t) return NaN; const k = Number(t.replace(/[R$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return isFinite(k) ? k : NaN; };
+export function estimativaHonorarios(c = {}) {
+  const etapas = [['Análise dos autos e planejamento', nBR(c.honHorasAnalise)], ['Deslocamento (ida e volta)', nBR(c.honHorasDeslocamento)],
+    ['Diligência, vistoria e avaliações ambientais', nBR(c.honHorasDiligencia)], ['Elaboração do laudo e respostas aos quesitos', nBR(c.honHorasLaudo)]];
+  const horas = etapas.reduce((s, [, h]) => s + (isFinite(h) ? h : 0), 0);
+  const valorHora = nBR(c.honValorHora);
+  const km = nBR(c.honKm), valorKm = nBR(c.honValorKm), outras = nBR(c.honOutrasDespesas);
+  const deslocamento = isFinite(km) && isFinite(valorKm) ? km * valorKm : NaN;
+  const tecnicos = horas > 0 && isFinite(valorHora) ? horas * valorHora : NaN;
+  const despesas = (isFinite(deslocamento) ? deslocamento : 0) + (isFinite(outras) ? outras : 0);
+  const total = isFinite(tecnicos) ? Math.round((tecnicos + despesas) * 100) / 100 : NaN;
+  return { etapas, horas, valorHora, km, valorKm, deslocamento, outras, despesas, tecnicos, total, completa: isFinite(total) };
+}

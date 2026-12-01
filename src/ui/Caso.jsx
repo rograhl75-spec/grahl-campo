@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { prazosDoCaso, venceEm, diasUteisAte } from '../prazos.js';
+import { ehAjg, estimativaHonorarios } from '../honorarios.js';
 import { prazoNoTexto, publicacaoDe } from '../djen.js';
 import { dataBR } from '../docx/reports.js';
 import { Component } from 'preact';
@@ -160,8 +161,12 @@ function Resumo({ rec }) {
   const partes = CAMPOS_PARTES.filter(([k]) => !['autorAdv', 'reuAdv'].includes(k) && (cheio(k) || k !== 'contratante' || extra || assistente));
   const posLaudo = ['Aguardando manifestação / esclarecimentos', 'Respondendo quesitos suplementares', 'Concluído', 'Arquivado'].includes(c.fase);
   const prazos = CAMPOS_PRAZOS.filter(([k]) => cheio(k) || k !== 'prazoEsclarecimentos' || posLaudo);
-  const HON_PRINCIPAIS = ['honorariosFixados', 'honorariosItem', 'honorariosForma', 'similaridade', 'empresaOriginal', 'foraDomicilio', 'honorariosTabela', 'honorariosMultiplicador', 'complexidadeExtra'];
-  const honPrincipais = CAMPOS_HONORARIOS.filter(([k]) => HON_PRINCIPAIS.includes(k) && (k !== 'empresaOriginal' || c.similaridade === 'Sim' || cheio(k)));
+  // AJG: majoração em múltiplos da tabela; sem AJG: estimativa de horas técnicas e despesas (proposta e majoração)
+  const ajg = ehAjg(c);
+  const EST = ['honHorasAnalise', 'honHorasDeslocamento', 'honHorasDiligencia', 'honHorasLaudo', 'honValorHora', 'honKm', 'honValorKm', 'honOutrasDespesas', 'honDespesasDescricao'];
+  const HON_PRINCIPAIS = ['honorariosFixados', 'honorariosItem', 'honorariosForma', 'honorariosAjg', 'similaridade', 'empresaOriginal', 'foraDomicilio', 'honorariosTabela', 'honorariosMultiplicador', 'complexidadeExtra', ...EST];
+  const honPrincipais = CAMPOS_HONORARIOS.filter(([k]) => HON_PRINCIPAIS.includes(k) && (k !== 'empresaOriginal' || c.similaridade === 'Sim' || cheio(k))
+    && (ajg ? !EST.includes(k) : !['honorariosTabela', 'honorariosMultiplicador'].includes(k) || cheio(k)));
   const honItens = CAMPOS_HONORARIOS.filter(([k]) => !HON_PRINCIPAIS.includes(k));
   const nItens = honItens.filter(([k]) => cheio(k)).length;
   return (
@@ -228,7 +233,13 @@ function Resumo({ rec }) {
       {c.papel === 'Perito do Juízo' && (
         <section class="bloco">
           <h3>Honorários e despacho</h3>
-          <CamposCompactos rec={rec} campos={honPrincipais} sempre={['honorariosFixados', 'similaridade']} />
+          <CamposCompactos rec={rec} campos={honPrincipais} sempre={['honorariosFixados', 'similaridade', 'honorariosAjg', ...(ajg ? [] : ['honHorasAnalise', 'honHorasDeslocamento', 'honHorasDiligencia', 'honHorasLaudo', 'honValorHora'])]} />
+          {(() => {
+            if (ajg) return <p class="dica">Com justiça gratuita (AJG), a majoração é pedida em múltiplos do valor máximo da tabela.</p>;
+            const e = estimativaHonorarios(c);
+            const r = (x) => x.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            return <p class="dica">Sem AJG, a proposta e a majoração saem pela estimativa: {e.completa ? <b>{`${String(e.horas).replace('.', ',')} h × ${r(e.valorHora)} = ${r(e.tecnicos)}${e.despesas ? ` + despesas ${r(e.despesas)}` : ''} = ${r(e.total)}`}</b> : 'preencha as horas e o valor da hora (as despesas de viagem são opcionais).'}</p>;
+          })()}
           <details class="opcoes-caso">
             <summary>Itens do despacho usados nas petições ({nItens} de {honItens.length} preenchidos)</summary>
             <p class="dica">Números dos itens do despacho (depósito, aceite, alvará, data da perícia, ofício, prazo do laudo): a extração dos autos preenche.</p>

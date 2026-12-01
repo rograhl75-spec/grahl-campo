@@ -2,7 +2,9 @@ import { ouvirAtualizacao } from '../atualizacao.js';
 import { Honorarios } from './Honorarios.jsx';
 import { useEffect, useState } from 'preact/hooks';
 import { onSyncState, sincronizarAgora } from '../sync.js';
-import { useHash, ir } from './hooks.js';
+import { useHash, ir, useLive } from './hooks.js';
+import { db } from '../db.js';
+import { RoteiroPerguntas } from './Campo.jsx';
 import { Casos } from './Casos.jsx';
 import { Caso } from './Caso.jsx';
 import { Config } from './Config.jsx';
@@ -29,6 +31,8 @@ export function App() {
   useEffect(() => { iniciarBasesUsuario(); }, []);
   const hash = useHash();
   const partes = hash.replace(/^#\/?/, '').split('/');
+  // janela separada do roteiro de perguntas (ao lado do Meet): só o roteiro, sem o topo do app
+  if (partes[0] === 'roteiro' && partes[1]) return <JanelaRoteiro id={decodeURIComponent(partes[1])} />;
   let tela;
   if (partes[0] === 'caso' && partes[1]) tela = <Caso key={partes[1]} id={decodeURIComponent(partes[1])} aba={partes[2] || 'resumo'} />;
   else if (partes[0] === 'config') tela = <Config aba={partes[1] || 'nuvem'} />;
@@ -121,4 +125,17 @@ function AvisoAtualizacao() {
   useEffect(() => ouvirAtualizacao(setSt), []);
   if (!st.pendente) return null;
   return <span class="aviso-atualizacao" title="O app recarrega sozinho quando não houver gravação, envio ao Claude ou campo em edição">⟳ Atualizando para a {st.versao ? `v${st.versao}` : 'versão nova'}…</span>;
+}
+
+function JanelaRoteiro({ id }) {
+  const rec = useLive(() => db.records.get(id), [id], null);
+  useEffect(() => { if (rec?.data) document.title = `Roteiro – ${rec.data.autorNome || 'entrevista'}`; }, [rec?.data?.autorNome]);
+  if (!rec) return <p class="vazio">Carregando o caso…</p>;
+  return (
+    <main class="janela-roteiro">
+      <p class="falta-grupo-tit"><b>{rec.data.autorNome || 'Caso'}</b>{rec.data.numero ? <small class="dica"> · {rec.data.numero}</small> : null}</p>
+      <small class="dica">Esta janela acompanha o caso: o que você marcar aqui aparece no app, e vice-versa.</small>
+      <RoteiroPerguntas rec={rec} janela />
+    </main>
+  );
 }

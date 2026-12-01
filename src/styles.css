@@ -545,3 +545,5 @@ details.secao-etapa > .importar-fotos { border: 0; background: var(--cartao); bo
 .grupo-perguntas { border-bottom: 1px solid #EADFC2; padding: 4px 0; }
 .grupo-perguntas > summary { cursor: pointer; padding: 4px 0; list-style-position: inside; }
 .grupo-perguntas .falta-item { margin-left: 6px; }
+.janela-roteiro { max-width: 520px; margin: 0 auto; padding: 10px 12px 40px; }
+.janela-roteiro .perguntas-online { border-top: 0; }

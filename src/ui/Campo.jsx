@@ -1050,7 +1050,7 @@ function EntrevistaOnline({ rec, iniciar }) {
 }
 
 // Roteiro de perguntas da entrevista: por vínculo (atividade e época), da profissão e as abertas da última revisão
-function RoteiroPerguntas({ rec }) {
+export function RoteiroPerguntas({ rec, janela = false }) {
   const c = rec.data;
   const ps = useLive(async () => (await db.records.where('[caseId+kind]').equals([rec.id, 'periodo']).toArray()).filter((r) => !r.deleted), [rec.id], []);
   const roteiro = useLive(() => lerRoteiro(rec.id), [rec.id], null);
@@ -1071,7 +1071,9 @@ function RoteiroPerguntas({ rec }) {
     </label>);
   return (
     <div class="perguntas-online">
-      <p class="falta-grupo-tit"><b>Roteiro de perguntas</b> <span class="contador">{feitos}/{total}</span></p>
+      <div class="linha-botoes entre"><p class="falta-grupo-tit"><b>Roteiro de perguntas</b> <span class="contador">{feitos}/{total}</span></p>
+        {!janela && <button type="button" class="mini sec" title="Abre só o roteiro numa janela estreita, para deixar ao lado do Meet ou do WhatsApp Web"
+          onClick={() => window.open(`${location.pathname}#/roteiro/${encodeURIComponent(rec.id)}`, 'roteiro-entrevista', 'popup,width=480,height=900')}>🗗 Abrir em janela separada</button>}</div>
       <small class="dica">Montado pelos vínculos, pela atividade e pela época de cada um (sem custo). Marque o que for respondido; as respostas vão nas anotações ou na transcrição.</small>
       {daRevisao.length > 0 && <details class="grupo-perguntas" open>
         <summary><b>Pendentes da última revisão do Claude</b> <span class="contador">{daRevisao.length}</span></summary>

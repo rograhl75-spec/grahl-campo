@@ -915,7 +915,7 @@ const LIM_ISO_VDV = 17;
 const LIM_NR15_AREN = 1.1;
 const LIM_NR15_VDV = 21;
 
-function subperiodosVibracao(r) {
+export function subperiodosVibracao(r) {
   const ini = r.data.inicio, fim = r.data.fim || hojeLocal();
   const J = [{ ini: '0000-01-01', fim: '1997-03-05', crit: 'cod115' }, { ini: '1997-03-06', fim: '2014-08-13', crit: 'iso' }, { ini: '2014-08-14', fim: '9999-12-31', crit: 'nr15' }];
   return J.map((j) => ({ ini: ini > j.ini ? ini : j.ini, fim: fim < j.fim ? fim : j.fim, crit: j.crit })).filter((x) => ini && x.ini <= x.fim);

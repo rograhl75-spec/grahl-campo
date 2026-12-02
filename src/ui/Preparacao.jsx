@@ -25,7 +25,39 @@ import { createRecord, caseChildren } from '../db.js';
 import { CAMPOS_FDS, promptFds, lerJsonFds, aplicarFds, componentesDoTexto } from '../fds.js';
 import { PRODUTOS_REPRESENTATIVOS, fichaDoRepresentativo } from '../data/produtosRepresentativos.js';
 import { conferenciaLocal, linhaDoTempo, promptConferencia, lerConferencia, divergenciasParaPreliminares } from '../conferenciaCruzada.js';
-import { ehAssistenteTecnico, ehParecerTecnico } from '../schema.js';
+import { ehAssistenteTecnico, ehParecerTecnico, ehAcidente } from '../schema.js';
+import { descricaoProfissaoDoCaso, promptProfissaoPesquisa, lerJsonProfissao, salvarProfissao, profissaoExistente, avisoPalavrasGenericas } from '../basesUsuario.js';
+
+// Caso novo sem ficha da profissão: o Claude pesquisa laudos periciais e decisões da mesma profissão na internet e
+// monta a ficha (agentes, roteiro de entrevista e de diligência, documentos), que fica no banco para os próximos casos
+function SemFichaDaProfissao({ rec }) {
+  const periodos = useLive(async () => caseChildren(rec.id, 'periodo'), [rec.id], []);
+  const [criada, setCriada] = useState('');
+  const descricao = descricaoProfissaoDoCaso(rec.data, periodos);
+  const temCargo = periodos.some((r) => String(r.data.cargo || '').trim()) || String(rec.data.funcoes || '').trim();
+  if (ehAcidente(rec.data) || !temCargo || (profissaoDoCaso(rec.data, periodos) && !criada)) return null;
+  if (criada) return <section class="bloco largo"><p class="ok-msg">{criada}</p></section>;
+  return (
+    <section class="bloco largo">
+      <h3>Ficha da profissão – ainda não existe no seu banco</h3>
+      <p class="dica">Nenhuma ficha de Bases técnicas → Profissões serve a este caso. O Claude pode pesquisar na internet laudos periciais, decisões e material técnico desta profissão e montar a ficha: agentes por época, perguntas para a {rec.data.tipoAtuacao === 'Extrajudicial' ? 'vistoria' : 'diligência'} (o que os laudos costumam deixar sem informação), documentos a pedir e as fontes consultadas. A ficha passa a valer neste caso (Falta coletar) e nos próximos. Vai ao Claude só a descrição abaixo, sem nomes.</p>
+      <pre class="prompt">{descricao}</pre>
+      <BotaoClaudeDireto rotulo="Pesquisar e criar a ficha da profissão com o Claude" sec web maxTokens={32000}
+        instrucao={() => promptProfissaoPesquisa(descricao)}
+        onResposta={async (t) => {
+          const o = lerJsonProfissao(t);
+          if (await profissaoExistente(o.nome) && !(await confirmar(`Já existe a ficha "${o.nome}" no banco. Somar o que a pesquisa trouxe (roteiro, documentos e fontes) e atualizar os demais campos?`, { ok: 'Atualizar' }))) return 'Ficha não salva: a existente foi mantida.';
+          const r = await salvarProfissao(o, rec.id);
+          await updateFields(rec.id, { profissao: r.id });
+          avisarAlteracao();
+          const av = avisoPalavrasGenericas(o.palavrasChave);
+          const msg = `✓ Ficha "${o.nome}" ${r.atualizada ? 'atualizada' : 'criada'} com ${(o.agentes || []).length} agente(s), ${(o.roteiro || []).length} pergunta(s) de roteiro e ${(o.fontes || []).length} fonte(s). Confira em Bases técnicas → Profissões; as perguntas já aparecem em 2. Campo → Falta coletar.${av ? ` ATENÇÃO – ${av}` : ''}`;
+          setCriada(msg);
+          return msg;
+        }} />
+    </section>
+  );
+}
 
 // Banco de profissões: carrega no caso os agentes avaliados, o CBO e a profissiografia já estudados
 const chaveAgente = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s*\(.*$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -133,6 +165,7 @@ export function Preparacao({ rec, dadosDoCaso = null }) {
           : <VeiculoDoPeriodo r={r} />)}<DividirVinculo r={r} /></>)} />
       {periodos.length > 0 && <ConferenciaCruzada rec={rec} periodos={periodos} />}
       {/* motorista: paradigmas e medições dos laudos dos autos ficam junto da entrevista, em 2. Campo */}
+      <SemFichaDaProfissao rec={rec} />
       {contextoLegal(rec.data).prev && <CarregarProfissao rec={rec} />}
       {contextoLegal(rec.data).prev && (
         <RecordList kind="agenteAvaliado" largo caseId={rec.id} campos={CAMPOS_AGENTE_AVALIADO} titulo="Agentes avaliados (sem medição: biológicos, químicos e físicos)" novo="Adicionar agente"

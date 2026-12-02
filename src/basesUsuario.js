@@ -238,7 +238,8 @@ export async function salvarProfissao(o, caseId = '') {
   const existente = (await ativos('profissao')).find((r) => v(r.data.nome).toLowerCase() === v(o.nome).toLowerCase());
   // ficha já existente: o roteiro e os documentos se somam (as perguntas aprendidas nos casos anteriores ficam)
   const somar = (a, b) => { const vistos = new Set(); return [...lista(a), ...lista(b)].filter((t) => { const k = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\W+/g, ' ').trim(); if (vistos.has(k)) return false; vistos.add(k); return true; }).join('\n'); };
-  const dados = { ...o, roteiro: somar(existente?.data.roteiro, o.roteiro), documentos: somar(existente?.data.documentos, o.documentos), palavrasChave: Array.isArray(o.palavrasChave) ? o.palavrasChave.join(', ') : v(o.palavrasChave), origemCaso: caseId, em: new Date().toISOString() };
+  const fontes = Array.isArray(o.fontes) ? o.fontes.map((f) => (typeof f === 'object' && f ? [v(f.titulo), v(f.url || f.endereco)].filter(Boolean).join(' – ') : v(f))).filter(Boolean) : lista(o.fontes);
+  const dados = { ...o, fontes: somar(existente?.data.fontes, fontes), roteiro: somar(existente?.data.roteiro, o.roteiro), documentos: somar(existente?.data.documentos, o.documentos), palavrasChave: Array.isArray(o.palavrasChave) ? o.palavrasChave.join(', ') : v(o.palavrasChave), origemCaso: caseId, em: new Date().toISOString() };
   if (existente) { await updateFields(existente.id, dados); return { id: existente.id, atualizada: true }; }
   const r = await createRecord('profissao', null, dados);
   return { id: r.id, atualizada: false };
@@ -247,6 +248,7 @@ export const CAMPOS_PROFISSAO = [
   ['nome', 'Profissão', 'text'], ['palavrasChave', 'Palavras que identificam a profissão (separadas por vírgula)', 'text'],
   ['cbo', 'CBO', 'text'], ['cboNome', 'Título da CBO', 'text'], ['profissiografia', 'Profissiografia padrão', 'area'], ['epi', 'EPI', 'area'],
   ['roteiro', 'Roteiro de entrevista (uma pergunta por linha)', 'area'], ['documentos', 'Documentos a pedir (um por linha)', 'area'],
+  ['fontes', 'Fontes pesquisadas na internet (laudos, decisões e material técnico)', 'area'],
 ];
 
 // ---------- 4. notas normativas do signatário ----------
@@ -310,5 +312,23 @@ export function fontesEViasDosAgentes(agentes = []) {
 export async function profissaoExistente(nome) {
   return (await ativos('profissao')).find((r) => v(r.data.nome).toLowerCase() === v(nome).toLowerCase()) || null;
 }
+// Caso novo sem ficha da profissão: descrição só com cargos e atividades (sem nomes de pessoas, empresas ou processo)
+// e ficha montada pelo Claude com pesquisa na internet de laudos periciais e decisões sobre a mesma profissão
+export function descricaoProfissaoDoCaso(c = {}, periodos = []) {
+  const ds = periodos.map((r) => r.data || r);
+  const cargos = [...new Set(ds.map((d) => v(d.cargo)).filter(Boolean))];
+  const ativ = [...new Set(ds.map((d) => v(d.atividades)).filter(Boolean))].map((t) => t.slice(0, 400));
+  return [cargos.length && `Cargos / funções: ${cargos.join('; ')}`, v(c.funcoes) && `Funções informadas: ${v(c.funcoes).slice(0, 400)}`,
+    ativ.length && `Atividades: ${ativ.join(' | ')}`, v(c.agentesAlegados) && `Agentes alegados: ${v(c.agentesAlegados).slice(0, 300)}`,
+    `Tipo de trabalho: ${v(c.tipoAtuacao) || 'Judicial'}${v(c.materia) ? `, matéria ${v(c.materia)}` : ''}`].filter(Boolean).join('\n');
+}
+export const promptProfissaoPesquisa = (descricao) => `PESQUISA NA INTERNET ANTES DA FICHA: não tenho ficha desta profissão no meu banco. Pesquise laudos periciais publicados, acórdãos e decisões (TRF, TRT, TNU, STJ) e material técnico (Fundacentro, NHO, NR, normas ISO) sobre esta profissão, para saber: os agentes e os fatores normalmente avaliados; os critérios e as medições usados; o que os laudos costumam deixar sem informação; e o que os juízes e as partes pediram em quesitos e esclarecimentos.
+- Nas buscas, use só o nome da profissão e termos técnicos: nunca nomes de pessoas, de empresas ou números de processo.
+- Use o que achar para o roteiro de entrevista e de diligência (uma pergunta objetiva para cada informação que costuma faltar), os documentos a pedir e os agentes.
+- Resultado de cada agente: "A confirmar", salvo quando a própria norma enquadrar a atividade ou o agente (ex.: categoria profissional até 28/04/1995); a medição do caso decide o resto.
+- Acrescente ao JSON "fontes": [] com as fontes consultadas (título curto e endereço), no máximo 8.
+
+${promptProfissao(`DESCRIÇÃO DA PROFISSÃO, A PARTIR DO CASO NOVO (sem nomes; use os critérios do signatário e a legislação de cada época):\n${descricao}`, '')}`;
+
 // ficha a partir de uma descrição livre (sem caso): mesma instrução e mesmo formato da ficha criada de um caso
 export const promptProfissaoDescricao = (descricao) => promptProfissao(`DESCRIÇÃO DA PROFISSÃO, ESCRITA PELO PERITO (não há caso específico; use os critérios do signatário e a legislação de cada época):\n${descricao}`, '');

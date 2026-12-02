@@ -104,6 +104,48 @@ export async function incluirPostoNaBase(caso, posto, medicoes, equipamentos) {
   return r;
 }
 
+// ---------- medições do caso → base (passo "Levar para a base técnica" e registro do protocolo) ----------
+const comValor = (m) => ['lavg', 'nen', 'dose', 'aren', 'vdv', 'tbn', 'tg', 'ibutgLido', 'valor'].some((k) => v(m.data[k]));
+export async function medicoesParaBase(caso) {
+  const filhos = async (k) => (await db.records.where('[caseId+kind]').equals([caso.id, k]).toArray()).filter((r) => !r.deleted);
+  const [postos, medicoes, periodos] = await Promise.all([filhos('posto'), filhos('medicao'), filhos('periodo')]);
+  const equip = await ativos('equip');
+  const motorista = RE_MOTORISTA.test(`${caso.data.funcoes || ''} ${periodos.map((r) => `${r.data.cargo || ''} ${r.data.atividades || ''}`).join(' ')}`);
+  const itens = postos.map((p) => ({ p, meds: medicoes.filter((m) => m.data.postoId === p.id && comValor(m)) })).filter((x) => x.meds.length);
+  return { motorista, itens, equip };
+}
+export async function incluirMedicaoNaBase(caso, { p, meds }, { motorista, equip }) {
+  return motorista && meds.some((m) => /^Ru[íi]do|corpo inteiro/i.test(m.data.agente || ''))
+    ? incluirVeiculoNaBase(caso, p, meds, equip) : incluirPostoNaBase(caso, p, meds, equip);
+}
+// todos os postos medidos que ainda não estão na base: inclui e devolve quantos (sem custo: não usa o Claude)
+export async function levarMedicoesParaBase(caso) {
+  const dados = await medicoesParaBase(caso);
+  const novos = [];
+  for (const x of dados.itens) if (!x.p.data.baseId) novos.push(await incluirMedicaoNaBase(caso, x, dados));
+  return { novos, motorista: dados.motorista };
+}
+
+// O que ficou sem informação no laudo ("não informado", "não detalhado", pendência em amarelo): cada lacuna vira uma
+// pergunta do roteiro da ficha da profissão, para ser coletada na diligência do próximo caso da mesma atividade
+const RE_LACUNA = /\bn[ãa]o (?:foi |foram |era |s[ãa]o |é )?(?:informad|detalhad|anotad|apresentad|quantificad|medid|reproduzid|avaliad|identificad|fornecid|juntad)|\bn[ãa]o consta|\bsem (?:registro|informa[çc][ãa]o|documento)|\bprejudicad|\[\[/i;
+export function lacunasDoLaudo(md = '', max = 30) {
+  // linhas de quadro ficam de fora: repetem o texto e misturam colunas
+  const semQuadros = String(md).replace(/\r/g, '').split('\n').filter((l) => !l.trim().startsWith('|')).join('\n');
+  const frases = semQuadros.split(/\n+|(?<=[.;])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ\[])/)
+    .map((t) => t.replace(/^[-#*>\s|]+|\|/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter((t) => t.length > 12 && RE_LACUNA.test(t) && !/^quadro:|^fonte:/i.test(t));
+  const vistos = new Set();
+  const out = [];
+  for (const f of frases) {
+    const k = f.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\W+/g, ' ').slice(0, 80);
+    if (vistos.has(k)) continue;
+    vistos.add(k); out.push(f.length > 220 ? `${f.slice(0, 219)}…` : f);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 // ---------- 3. profissões do signatário ----------
 const escRe = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function profissaoDoRegistro(r) {
@@ -126,7 +168,7 @@ export const promptProfissao = (textoCaso, textoLaudo = '') => `Sou perito em se
 REGRAS
 - Ficha genérica da profissão: sem nome do segurado, da empresa, do processo ou de pessoas (LGPD). Valores medidos entram como referência ("em paradigma similar, NEN de 86,1 dB(A)"), sem identificar o caso.
 - Agentes: os avaliados no caso, com o código e o resultado de cada época (até 05/03/1997 e a partir de 06/03/1997), como o laudo concluiu; o que depender da entrevista fica "A confirmar".
-- Roteiro de entrevista: perguntas objetivas que faltaram ou foram decisivas no caso (tempos, ciclos, fontes, mudanças de equipamento, jornada).
+- Roteiro de entrevista: perguntas objetivas para a diligência do próximo caso – uma para CADA lacuna listada em "LACUNAS DO LAUDO" (o que ficou "não informado", "não detalhado" ou em pendência), escrita de forma genérica (sem nomes), e as que foram decisivas no caso (tempos, ciclos, fontes, mudanças de equipamento, jornada, veículos da época, quem conduziu ou operou na medição e os eventos durante a medição).
 - Documentos a pedir: os que fizeram falta ou foram úteis.
 - palavrasChave: termos PRÓPRIOS desta profissão no cargo ou nas atividades (ex.: padeiro, panificação, forneiro). Nunca uma palavra genérica sozinha (motorista, operador, auxiliar, ajudante, técnico, servente, encarregado): use-a junto do que a distingue (ex.: "motorista de ônibus", "cobrador", "carreteiro", "operador de empilhadeira").
 - Textos objetivos: fundamentação de cada agente com até 600 caracteres; profissiografia com até 800.
@@ -139,7 +181,7 @@ RESPOSTA: apenas um JSON:
 ---
 DADOS DO CASO
 ${textoCaso}
-${textoLaudo ? `\n---\nTEXTO DO LAUDO\n${textoLaudo}` : ''}`;
+${textoLaudo ? `\n---\nTEXTO DO LAUDO\n${textoLaudo}` : ''}${lacunasDoLaudo(textoLaudo).length ? `\n---\nLACUNAS DO LAUDO (cada uma vira pergunta do roteiro)\n${lacunasDoLaudo(textoLaudo).map((t) => `- ${t}`).join('\n')}` : ''}`;
 // JSON da resposta do Claude, tolerante a texto antes ou depois, cercas ``` e chaves soltas no texto
 export function extrairJson(t) {
   const s = String(t || '');
@@ -194,7 +236,9 @@ export const avisoPalavrasGenericas = (pc) => { const g = palavrasGenericas(pc);
 
 export async function salvarProfissao(o, caseId = '') {
   const existente = (await ativos('profissao')).find((r) => v(r.data.nome).toLowerCase() === v(o.nome).toLowerCase());
-  const dados = { ...o, roteiro: lista(o.roteiro).join('\n'), documentos: lista(o.documentos).join('\n'), palavrasChave: Array.isArray(o.palavrasChave) ? o.palavrasChave.join(', ') : v(o.palavrasChave), origemCaso: caseId, em: new Date().toISOString() };
+  // ficha já existente: o roteiro e os documentos se somam (as perguntas aprendidas nos casos anteriores ficam)
+  const somar = (a, b) => { const vistos = new Set(); return [...lista(a), ...lista(b)].filter((t) => { const k = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\W+/g, ' ').trim(); if (vistos.has(k)) return false; vistos.add(k); return true; }).join('\n'); };
+  const dados = { ...o, roteiro: somar(existente?.data.roteiro, o.roteiro), documentos: somar(existente?.data.documentos, o.documentos), palavrasChave: Array.isArray(o.palavrasChave) ? o.palavrasChave.join(', ') : v(o.palavrasChave), origemCaso: caseId, em: new Date().toISOString() };
   if (existente) { await updateFields(existente.id, dados); return { id: existente.id, atualizada: true }; }
   const r = await createRecord('profissao', null, dados);
   return { id: r.id, atualizada: false };

@@ -16,7 +16,7 @@ import { BotaoClaudeDireto, anexosDosAutos, ModoManual } from './ClaudeDireto.js
 import { temClaude } from '../claudeApi.js';
 import { documentoDoClaude, peticaoDoClaude, temConteudo } from '../docx/claudeDoc.js';
 import { avisoConferencia } from '../conferenciaTexto.js';
-import { incluirVeiculoNaBase, incluirPostoNaBase, promptProfissao, lerJsonProfissao, salvarProfissao, avisoPalavrasGenericas, profissaoExistente, RE_MOTORISTA } from '../basesUsuario.js';
+import { incluirMedicaoNaBase, levarMedicoesParaBase, promptProfissao, lerJsonProfissao, salvarProfissao, avisoPalavrasGenericas, profissaoExistente, RE_MOTORISTA } from '../basesUsuario.js';
 import { importarWordDoLaudo } from '../docx/importarWord.js';
 import { ultimaRedacao, guardarRedacao, desfazerRedacao, promptAplicarCorrecoes, lerTrocas, aplicarTrocas, redacoesDoCaso, restaurarVersao, guardarAuditoria, lerAuditoria, slugDoc, guardarWordFinal, wordsFinais, wordFinalDesatualizado } from '../redacao.js';
 import { textoDoCaso } from '../aiimport.js';
@@ -628,8 +628,7 @@ function LevarParaBase({ rec }) {
   const comValor = (m) => ['lavg', 'nen', 'dose', 'aren', 'vdv', 'tbn', 'tg', 'ibutgLido', 'valor'].some((k) => String(m.data[k] ?? '').trim());
   const postos = dados.postos.map((p) => ({ p, meds: dados.medicoes.filter((m) => m.data.postoId === p.id && comValor(m)) })).filter((x) => x.meds.length);
   const incluir = async ({ p, meds }) => {
-    const r = motorista && meds.some((m) => /^Ru[íi]do|corpo inteiro/i.test(m.data.agente || ''))
-      ? await incluirVeiculoNaBase(rec, p, meds, dados.equip) : await incluirPostoNaBase(rec, p, meds, dados.equip);
+    const r = await incluirMedicaoNaBase(rec, { p, meds }, { motorista, equip: dados.equip });
     avisarAlteracao();
     setMsg(r.kind === 'paradigma'
       ? `✓ Veículo incluído em Bases técnicas → Veículos como ${r.data.codigo} (situação "Revisar"): confira marca, modelo, família e cabine.`
@@ -1043,6 +1042,7 @@ function ItemPendencia({ it, responder }) {
 // registra a entrega / o protocolo do laudo: a data, o evento (judicial) e a fase seguinte
 function LaudoEntregue({ rec }) {
   const c = rec.data;
+  const [msg, setMsg] = useState('');
   const extra = c.tipoAtuacao === 'Extrajudicial';
   const registrar = async () => {
     // antes de registrar a entrega: trechos em amarelo no último texto e pendências do app
@@ -1062,6 +1062,13 @@ function LaudoEntregue({ rec }) {
     // assistente técnico: o protocolo é do parecer (laudoData/laudoRefPerito são do laudo do perito)
     if (ehAssistenteTecnico(c)) await updateFields(rec.id, { parecerAtData: c.parecerAtData || hoje, dataEmissao: c.dataEmissao || c.parecerAtData || hoje, fase: 'Aguardando manifestação / esclarecimentos' });
     else await updateFields(rec.id, { laudoData: c.laudoData || hoje, dataEmissao: c.dataEmissao || c.laudoData || hoje, fase: extra ? 'Concluído' : 'Aguardando manifestação / esclarecimentos' });
+    // aprendizado para os próximos casos: os postos e veículos medidos vão para a base técnica (sem custo)
+    let base = '';
+    try {
+      const { novos, motorista } = await levarMedicoesParaBase(rec);
+      if (novos.length) base = `✓ ${novos.length} ${motorista ? 'veículo(s) medido(s) incluído(s) em Bases técnicas → Veículos' : 'posto(s) medido(s) incluído(s) em Bases técnicas → Postos de trabalho'} (situação "Revisar"). `;
+    } catch { /* sem medições ou base indisponível: o registro do protocolo segue */ }
+    setMsg(`${base}Para os próximos casos desta profissão aprenderem as perguntas que faltaram neste laudo, abra "Depois de concluído → Levar para a base técnica" e toque em "Criar a ficha da profissão com o Claude".`);
     avisarAlteracao();
   };
   return (
@@ -1073,6 +1080,7 @@ function LaudoEntregue({ rec }) {
         {!extra && !ehAssistenteTecnico(c) && <TF rec={rec} k="laudoRefPerito" label="Evento / ID do laudo nos autos" />}
       </div>
       <div class="linha-botoes"><button type="button" class={(ehAssistenteTecnico(c) ? c.parecerAtData : c.laudoData) ? 'sec' : 'primario'} onClick={registrar}>✓ {extra ? `${ehParecerTecnico(c) ? 'Parecer' : 'Laudo'} entregue` : ehAssistenteTecnico(c) ? 'Parecer protocolado' : 'Laudo protocolado'}{(ehAssistenteTecnico(c) ? c.parecerAtData : c.laudoData) ? ' – atualizar a fase' : ''}</button></div>
+      {msg && <p class="ok-msg">{msg}</p>}
     </div>
   );
 }

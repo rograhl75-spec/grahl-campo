@@ -148,9 +148,18 @@ export function roteiroDoCaso({ c = {}, periodos = [], postos = [], medicoes = [
   }
   if (motoristas.length && !prof) {
     add('Roteiro – Motorista / operador', 'mot-veiculo', 'Veículo avaliado: placa, marca, modelo, ano (CRLV ou consulta da placa) e fotos da cabine e do assento', psts.some((p) => v(p.data.placa) || v(p.data.veiculoAvaliado)) || semVistoria);
-    add('Roteiro – Motorista / operador', 'mot-rotina', motoristas.every(ehPassageiros)
-      ? 'Rotina por vínculo: linhas e trajetos, número de viagens, pausas nos terminais, acesso a sanitários, cobrança e troco, assaltos e agressões'
-      : 'Rotina por vínculo: trajetos, pernoite, carga e descarga, pausas, acesso a sanitários', false, { auto: false });
+    if (motoristas.every(ehPassageiros)) {
+      // ônibus urbano (motorista e cobrador): o que ficou "não informado" nos laudos anteriores, perguntado em campo
+      const G3 = 'Roteiro – Ônibus (motorista / cobrador)';
+      add(G3, 'oni-veiculos', 'Veículos da época, por vínculo: marca, modelo, ano, motor dianteiro ou traseiro, câmbio, direção; a empresa ainda tem algum? Micro-ônibus: marca e modelo', false, { auto: false });
+      add(G3, 'oni-jornada', 'Jornada: turno, dobras, horas extras, tempo total e tempo ao volante (ou a bordo, cobrador); pausas nos terminais e acesso a sanitário', false, { auto: false });
+      add(G3, 'oni-lotacao', 'Lotação habitual e horários de pico; fiscais embarcados (com ou sem aviso)', false, { auto: false });
+      add(G3, 'oni-cobranca', 'Cobrança e troco: desde quando o motorista acumulou (mês e ano); diferença de caixa: quem pagava', false, { auto: false });
+      add(G3, 'oni-ocorrencias', 'Assaltos e agressões (boletim de ocorrência), acidentes de trânsito e afastamentos', false, { auto: false });
+      add(G3, 'oni-cobrador', 'Cobrador: posição da roleta e do assento (início, meio ou fim do veículo) em relação ao motor', false, { auto: false });
+    } else {
+      add('Roteiro – Motorista / operador', 'mot-rotina', 'Rotina por vínculo: trajetos, pernoite, carga e descarga, pausas, acesso a sanitários', false, { auto: false });
+    }
   }
   // vínculos fora da saúde e fora de motorista (indústria, comércio, rural): roteiro geral do posto, por vínculo;
   // empresa fechada: testemunhas e empresa similar (sem vistoria possível)
@@ -189,6 +198,12 @@ export function roteiroDoCaso({ c = {}, periodos = [], postos = [], medicoes = [
       const lim = new Date(`${e.dataCalibracao.slice(0, 10)}T12:00:00`); lim.setMonth(lim.getMonth() + 24);
       return e.dataCalibracao.slice(0, 10) <= dm && new Date(`${dm.slice(0, 10)}T12:00:00`) <= lim;
     };
+    if (!semVistoria) {
+      // anotações da medição que a auditoria do laudo costuma pedir depois (picos, fator de crista, quem conduziu)
+      add('Medições', 'med-quem', 'Quem conduziu ou operou durante a medição e quem portou o medidor (nome e função); por que este veículo ou máquina foi o avaliado (ou o motivo da troca)', false, { auto: false });
+      add('Medições', 'med-eventos', 'Eventos durante a medição, com o horário (buraco, lombada, freada, porta, parada, máquina desligada): explicam picos e fator de crista', false, { auto: false });
+      add('Medições', 'med-condicoes', 'Condições da medição: lotação ou carga, trajeto ou ciclo, velocidade, horário em relação ao turno habitual', false, { auto: false });
+    }
     const semEq = meds.filter((m) => !okEq(m));
     add('Medições', 'med-equip', 'Equipamentos usados com número de série e certificado de calibração válido', meds.length > 0 && !semEq.length,
       { dica: semEq.length && meds.length ? `${semEq.length} medição(ões) sem o equipamento escolhido ou com calibração fora de 24 meses.` : '' });

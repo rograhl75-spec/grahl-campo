@@ -76,7 +76,9 @@ describe('roteiro de motorista de ônibus e cobrador', () => {
       const txt = JSON.stringify(r);
       expect(txt).not.toContain('carga e descarga');
       expect(txt).not.toContain('Quantas entregas');
-      expect(txt).toContain('cobrança e troco');
+      expect(txt.toLowerCase()).toContain('cobrança e troco');
+      expect(txt).toContain('Lotação habitual');
+      expect(txt).toContain('Veículos da época');
     } finally { PROFISSOES.splice(PROFISSOES.indexOf(cam), 1); }
   });
 });
@@ -132,5 +134,19 @@ describe('dose do relatório já projetada para a jornada', () => {
     const c = calculados({ agente: 'Ruído', dose: '214,99', tempoAmostragem: '00:14:15', jornada: '6h', lavg: '92,6', q: '5' });
     const l = c.find(([r]) => /calculado pela dose/.test(r));
     expect(l[1]).toBe('92,6 dB(A)');
+  });
+});
+
+import { lacunasDoLaudo, promptProfissao } from '../src/basesUsuario.js';
+describe('aprendizado do laudo para a ficha da profissão', () => {
+  it('lacunas do laudo viram lista para o roteiro', () => {
+    const md = '# 3 Atividades\n\nTurno, dobras e horas extras não foram informados na diligência. O autor dirigia ônibus.\n\n- Micro-ônibus do V2: marca e modelo não detalhados.\n\n9. Há fiscalização?\n\nNão informado na diligência.\n\nNão informado na diligência.\n\nValor: [[conferir]]';
+    const l = lacunasDoLaudo(md);
+    expect(l.some((t) => /Turno, dobras/.test(t))).toBe(true);
+    expect(l.some((t) => /Micro-ônibus/.test(t))).toBe(true);
+    expect(l.filter((t) => /^Não informado na diligência/.test(t)).length).toBe(1);
+    expect(l.some((t) => /dirigia ônibus/.test(t))).toBe(false);
+    expect(promptProfissao('caso', md)).toContain('LACUNAS DO LAUDO (cada uma');
+    expect(promptProfissao('caso', '')).not.toContain('LACUNAS DO LAUDO (cada uma');
   });
 });

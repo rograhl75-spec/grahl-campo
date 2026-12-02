@@ -80,3 +80,20 @@ describe('roteiro de motorista de ônibus e cobrador', () => {
     } finally { PROFISSOES.splice(PROFISSOES.indexOf(cam), 1); }
   });
 });
+
+import { palavrasGenericas } from '../src/basesUsuario.js';
+describe('profissão: melhor correspondência e palavras genéricas', () => {
+  it('vence a profissão com mais palavras-chave no texto', () => {
+    const a = { id: 'u-a', nome: 'Motorista de caminhão', re: /motorista|caminh|carret/i, usuario: true };
+    const b = { id: 'u-b', nome: 'Motorista de ônibus e cobrador', re: /motorista|onibus|ônibus|cobrador|coletiv/i, usuario: true };
+    PROFISSOES.unshift(a, b);
+    try {
+      expect(profissaoDoCaso({ funcoes: 'motorista de ônibus urbano, transporte coletivo' }, [{ data: { cargo: 'Motorista' } }])).toBe(b);
+      expect(profissaoDoCaso({ funcoes: 'motorista de carreta' }, [{ data: { cargo: 'Motorista' } }])).toBe(a);
+    } finally { PROFISSOES.splice(PROFISSOES.indexOf(a), 1); PROFISSOES.splice(PROFISSOES.indexOf(b), 1); }
+  });
+  it('aponta palavra-chave genérica', () => {
+    expect(palavrasGenericas('motorista, caminhão, Técnico')).toEqual(['motorista', 'Técnico']);
+    expect(palavrasGenericas(['motorista de ônibus', 'cobrador'])).toEqual([]);
+  });
+});

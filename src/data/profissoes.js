@@ -381,6 +381,15 @@ export function serveAoTexto(p, txt) {
   return true;
 }
 
+// palavras-chave diferentes de uma profissão encontradas no texto (com e sem acento)
+export function acertos(re, txt) {
+  if (!re || !String(txt || '').trim()) return 0;
+  const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+  const achados = new Set();
+  for (const s of [String(txt), semAcento(txt)]) for (const m of s.matchAll(g)) if (m[0]) achados.add(semAcento(m[0]).toLowerCase());
+  return achados.size;
+}
+
 export function profissaoDoCaso(c = {}, periodos = []) {
   if (v(c.profissao)) return PROFISSOES.find((p) => p.id === c.profissao || p.nome === c.profissao) || null;
   // o cargo pesa mais que as atividades; as profissões do signatário vêm antes das do app; sem diferença de acento
@@ -388,12 +397,16 @@ export function profissaoDoCaso(c = {}, periodos = []) {
   const ordem = [...PROFISSOES.filter((p) => p.usuario), ...PROFISSOES.filter((p) => !p.usuario)];
   const cargos = periodos.map((r) => `${(r.data || r).cargo || ''} ${(r.data || r).funcao || ''}`).map(v).join(' ');
   const t = [c.funcoes, c.atividadesAlegadas, ...periodos.map((r) => `${(r.data || r).cargo || ''} ${(r.data || r).atividades || ''}`)].map(v).join(' ');
-  for (const txt of [cargos, t]) {
-    if (!txt.trim()) continue;
-    const p = ordem.find((x) => (x.re.test(txt) || x.re.test(semAc(txt))) && serveAoTexto(x, `${cargos} ${t}`));
-    if (p) return p;
+  // pontuação: palavras-chave diferentes achadas (no cargo valem 3, nas funções e atividades, 1); vence a maior;
+  // empate: as do signatário antes das do app, na ordem de cadastro
+  const tudo = `${cargos} ${t}`;
+  let melhor = null, nota = 0;
+  for (const x of ordem) {
+    if (!serveAoTexto(x, tudo)) continue;
+    const n = 3 * acertos(x.re, cargos) + acertos(x.re, t);
+    if (n > nota) { melhor = x; nota = n; }
   }
-  return null;
+  return melhor;
 }
 
 // referência da profissão para a instrução do Claude (critérios do signatário)

@@ -128,9 +128,9 @@ export function Preparacao({ rec, dadosDoCaso = null }) {
       <RecordList kind="periodo" largo caseId={rec.id} campos={CAMPOS_PERIODO} titulo="Contratos / períodos" novo="Adicionar período"
         resumo={(r) => [r.data.empresa, r.data.inicio && `${dataBR(r.data.inicio)} a ${r.data.fim ? dataBR(r.data.fim) : 'atual'}`, r.data.cargo,
           (r.data.paradigmaRuido || r.data.paradigmaVibracao) && `paradigmas ${[r.data.paradigmaRuido, r.data.paradigmaVibracao].filter(Boolean).join('/')}`].filter(Boolean).join(' · ')}
-        extra={(r) => (motorista
+        extra={(r) => (<>{(motorista
           ? <p class="dica">{ehVinculoMotorista(r) ? 'Veículo, entrevista do motorista e penosidade deste vínculo' : 'Entrevista deste vínculo (atividades, agentes e jornada; não é de motorista)'}: em <a href={`#/caso/${encodeURIComponent(rec.id)}/campo`}>2. Campo → Entrevista do segurado – vínculos</a>.</p>
-          : <VeiculoDoPeriodo r={r} />)} />
+          : <VeiculoDoPeriodo r={r} />)}<DividirVinculo r={r} /></>)} />
       {periodos.length > 0 && <ConferenciaCruzada rec={rec} periodos={periodos} />}
       {/* motorista: paradigmas e medições dos laudos dos autos ficam junto da entrevista, em 2. Campo */}
       {contextoLegal(rec.data).prev && <CarregarProfissao rec={rec} />}
@@ -695,6 +695,44 @@ function ConferenciaCruzada({ rec, periodos }) {
         )}
         {msg && <p class="ok-msg">{msg}</p>}
       </div>
+    </details>
+  );
+}
+
+
+// mudança de função na mesma empresa (ex.: cobrador → motorista): divide o vínculo em duas fases, sem redigitar
+function DividirVinculo({ r }) {
+  const [data, setData] = useState('');
+  const [cargo, setCargo] = useState('');
+  const [cbo, setCbo] = useState('');
+  const [cargoAntes, setCargoAntes] = useState('');
+  const [cboAntes, setCboAntes] = useState('');
+  const [msg, setMsg] = useState('');
+  const dividir = async () => {
+    setMsg('');
+    try {
+      const { dividirVinculo } = await import('../dividirVinculo.js');
+      const x = await dividirVinculo(r.id, { data, cargo, cbo, cargoAntes, cboAntes });
+      avisarAlteracao();
+      setMsg(`✓ Dividido: esta fase termina em ${x.fimAntiga.split('-').reverse().join('/')} e a nova (${cargo}) começa em ${data.split('-').reverse().join('/')}, com a empresa, a fonte, as atividades e a entrevista copiadas.${x.ajustados ? ` ${x.ajustados} posto(s) religado(s) às fases – confira em 2. Campo.` : ''} Ajuste as atividades de cada fase, se mudaram.`);
+      setData(''); setCargo(''); setCbo(''); setCargoAntes(''); setCboAntes('');
+    } catch (e) { setMsg(e.message); }
+  };
+  return (
+    <details class="opcoes-caso">
+      <summary>✂ Dividir este vínculo (mudança de função na mesma empresa)</summary>
+      <p class="dica">Informe a data em que a nova função começou. Esta fase termina na véspera; a nova herda empresa, CNPJ, fonte, atividades, entrevista e paradigmas. Afastamentos vão para a fase em que caem. Para três fases, divida duas vezes (primeiro a data mais antiga, depois a outra, na fase nova).</p>
+      <div class="linha3">
+        <label class="campo"><span class="rotulo">Nova função começa em</span><input type="date" value={data} onInput={(e) => setData(e.currentTarget.value)} /></label>
+        <label class="campo"><span class="rotulo">Cargo / função da nova fase</span><input value={cargo} onInput={(e) => setCargo(e.currentTarget.value)} placeholder="ex.: Motorista de ônibus" /></label>
+        <label class="campo"><span class="rotulo">CBO da nova fase (opcional)</span><input value={cbo} onInput={(e) => setCbo(e.currentTarget.value)} placeholder="ex.: 7824-10" /></label>
+      </div>
+      <div class="linha2">
+        <label class="campo"><span class="rotulo">Cargo / função até a véspera (em branco = mantém "{r.data.cargo || '—'}")</span><input value={cargoAntes} onInput={(e) => setCargoAntes(e.currentTarget.value)} placeholder="ex.: Cobrador de ônibus" /></label>
+        <label class="campo"><span class="rotulo">CBO até a véspera (opcional)</span><input value={cboAntes} onInput={(e) => setCboAntes(e.currentTarget.value)} placeholder="ex.: 5112-15" /></label>
+      </div>
+      <div class="linha-botoes"><button type="button" class="mini" disabled={!data || !cargo.trim()} onClick={dividir}>✂ Dividir</button></div>
+      {msg && <p class={msg.startsWith('✓') ? 'ok-msg' : 'erro-msg'}>{msg}</p>}
     </details>
   );
 }

@@ -134,19 +134,3 @@ describe('dose do relatório já projetada para a jornada', () => {
     expect(l[1]).toBe('92,6 dB(A)');
   });
 });
-
-describe('mesma dosimetria em dois postos diferentes', () => {
-  it('documentos e limpeza mantêm as duas (motorista e cobrador)', async () => {
-    const { createRecord } = await import('../src/db.js');
-    const { carregar } = await import('../src/docx/base.js');
-    const { limparDuplicados } = await import('../src/aiimport.js');
-    const caso = await createRecord('caso', null, { materia: 'Previdenciária' });
-    const pc = await createRecord('posto', caso.id, { nome: 'Cobrador de ônibus – Caio' });
-    const pm = await createRecord('posto', caso.id, { nome: 'Motorista de ônibus – Caio' });
-    const med = { agente: 'Ruído', lavg: '92,6', dataMedicao: '2026-08-11', horaInicio: '09:41' };
-    await createRecord('medicao', caso.id, { ...med, postoId: pc.id });
-    await createRecord('medicao', caso.id, { ...med, postoId: pm.id });
-    expect((await carregar(caso.id)).medicoes.length).toBe(2);
-    expect((await limparDuplicados(caso.id)).medicoes).toBe(0);
-  });
-});

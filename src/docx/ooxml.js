@@ -761,9 +761,12 @@ export async function montarDocx(modeloBytes, corpoXml, { imagens = [], tituloDo
     zip.file('word/settings.xml', s);
   }
   const corePath = 'docProps/core.xml';
-  if (zip.file(corePath) && tituloDoc) {
+  if (zip.file(corePath)) {
     let core = await zip.file(corePath).async('string');
-    core = core.replace(/<dc:title>[^<]*<\/dc:title>/, '').replace('</cp:coreProperties>', `<dc:title>${esc(tituloDoc)}</dc:title></cp:coreProperties>`);
+    if (tituloDoc) core = core.replace(/<dc:title>[^<]*<\/dc:title>/, '').replace('</cp:coreProperties>', `<dc:title>${esc(tituloDoc)}</dc:title></cp:coreProperties>`);
+    // versão do app que gerou o arquivo (Arquivo → Informações → Propriedades → Comentários): mostra se o Word saiu da versão atual
+    const versao = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '';
+    if (versao) core = core.replace(/<dc:description>[^<]*<\/dc:description>|<dc:description\/>/, '').replace('</cp:coreProperties>', `<dc:description>Gerado pelo app Campo v${esc(versao)}</dc:description></cp:coreProperties>`);
     zip.file(corePath, core);
   }
   return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });

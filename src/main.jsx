@@ -1,8 +1,8 @@
 import { render } from 'preact';
 import { iniciarAtualizacao } from './atualizacao.js';
-import { db, getMeta, setMeta, requestPersistentStorage, mergeIncoming } from './db.js';
+import { db, getMeta, setMeta, requestPersistentStorage, mergeIncoming, updateFields } from './db.js';
 import { normalize } from './merge.js';
-import { EQUIPAMENTOS_INICIAIS } from './schema.js';
+import { EQUIPAMENTOS_INICIAIS, INCERTEZAS_PADRAO } from './schema.js';
 import { iniciarSync } from './sync.js';
 import { PERFIL_ID, PERFIL_PADRAO } from './docx/base.js';
 import { walRecuperar } from './wal.js';
@@ -41,6 +41,17 @@ async function atualizarDadosPadraoV3() {
   await setMeta('dadosPadraoV', 3);
 }
 
+// v4: incerteza expandida dos certificados nos equipamentos de fábrica (pelo nº de série), só se o campo estiver vazio
+async function atualizarDadosPadraoV4() {
+  if ((await getMeta('dadosPadraoV')) >= 4) return;
+  const equips = (await db.records.where('kind').equals('equip').toArray()).filter((e) => !e.deleted);
+  for (const e of equips) {
+    const inc = INCERTEZAS_PADRAO[String(e.data.serie || '').trim()];
+    if (inc && !String(e.data.incerteza || '').trim()) await updateFields(e.id, { incerteza: inc });
+  }
+  await setMeta('dadosPadraoV', 4);
+}
+
 async function iniciar() {
   try {
     await db.open();
@@ -51,6 +62,7 @@ async function iniciar() {
   await semearEquipamentos();
   await atualizarDadosPadrao();
   await atualizarDadosPadraoV3();
+  await atualizarDadosPadraoV4();
   const recuperados = await walRecuperar();
   if (recuperados) console.info(`${recuperados} campo(s) recuperados do registro de segurança.`);
   requestPersistentStorage();

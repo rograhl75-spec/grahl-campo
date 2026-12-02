@@ -454,8 +454,16 @@ export const CAMPOS_EQUIP = [
   ['laboratorio', 'Laboratório', 'text'],
   ['dataCalibracao', 'Data da calibração', 'date'],
   ['proximaCalibracao', 'Próxima calibração (opcional)', 'date'],
+  ['incerteza', 'Incerteza expandida do certificado (k = 2) – ex.: "±0,3 dB"; o Claude preenche ao ler as medições, se o PDF estiver anexado', 'text'],
   ['obs', 'Observações', 'area'],
 ];
+
+// Incerteza expandida (k = 2) lida dos certificados dos equipamentos de fábrica, pelo número de série
+export const INCERTEZAS_PADRAO = {
+  '2504040190AA': '±0,3 dB (k = 2) – ponderação A e sistema detector; linearidade de nível ±0,2 dB',
+  '25021804704B': '±0,2 °C (k = 2) – sensores de globo, bulbo seco e bulbo úmido',
+  '25030407607A': 'até 3,0 % (k = 2) – VCI (ACL-2): até 3,0 %, ponderações Wd/Wk; VMB (ACL-1): até 2,0 %, ponderação Wh; linearidade até 1,1 %',
+};
 
 // ARTs do signatário (Configurações → ARTs): uma por finalidade; o caso escolhe a sua (Laudo → Redigir e gerar)
 export const FINALIDADES_ART = ['Perícias judiciais (perito do juízo)', 'Assistência técnica', 'LTCAT / PPP', 'Laudos e pareceres extrajudiciais', 'Outra'];

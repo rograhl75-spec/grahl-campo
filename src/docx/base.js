@@ -449,7 +449,7 @@ export function quadroEquipamentos(d, lista, titulo = 'Instrumentos utilizados',
   return d.quadro(titulo, [['Equipamento', 'Marca / modelo', 'Nº de série', 'Certificado / laboratório', 'Calibração'],
     ...lista.map((e) => [e.data.nome, `${e.data.fabricante || ''} ${e.data.modelo || ''}`.trim(), ou(e.data.serie, 'série'),
       [e.data.certificado, e.data.laboratorio].filter(Boolean).join(' – ') || '[[certificado]]',
-      `${dataBR(e.data.dataCalibracao) || '[[data]]'}${vencidoNaVistoria(e.data.dataCalibracao, dataVistoria) ? ' [[VERIFICAR: certificado com mais de 24 meses na data da vistoria]]' : ''}`])],
+      `${dataBR(e.data.dataCalibracao) || '[[data]]'}${e.data.incerteza ? ` – incerteza ${String(e.data.incerteza).split(' – ')[0]}` : ''}${vencidoNaVistoria(e.data.dataCalibracao, dataVistoria) ? ' [[VERIFICAR: certificado com mais de 24 meses na data da vistoria]]' : ''}`])],
   { larguras: [0.21, 0.17, 0.17, 0.29, 0.16], alinhar: 'left', tam: 9 });
 }
 

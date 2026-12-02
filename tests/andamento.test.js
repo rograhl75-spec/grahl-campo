@@ -105,3 +105,17 @@ describe('mesma dosimetria em dois postos diferentes', () => {
     expect((await limparDuplicados(caso.id)).medicoes).toBe(0);
   });
 });
+
+describe('incerteza do certificado', () => {
+  it('grava a incerteza lida pelo Claude no equipamento pelo nº de série, sem sobrescrever', async () => {
+    const { salvarIncertezas } = await import('../src/notas.js');
+    const { createRecord, db: dbx } = await import('../src/db.js');
+    const a = await createRecord('equip', null, { nome: 'Dosímetro', serie: '2504040190AA' });
+    const b = await createRecord('equip', null, { nome: 'iTemp', serie: '25021804704B', incerteza: '±0,2 °C (k = 2)' });
+    const t = '```json\n{"postos": [], "incertezas": [{"serie": "2504-040190aa", "incerteza": "±0,3 dB (k = 2)"}, {"serie": "25021804704B", "incerteza": "±9 °C"}]}\n```';
+    expect(await salvarIncertezas(t)).toBe(1);
+    expect((await dbx.records.get(a.id)).data.incerteza).toBe('±0,3 dB (k = 2)');
+    expect((await dbx.records.get(b.id)).data.incerteza).toBe('±0,2 °C (k = 2)');
+    expect(await salvarIncertezas('sem json')).toBe(0);
+  });
+});

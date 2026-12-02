@@ -43,3 +43,40 @@ describe('prazos em dois aparelhos', () => {
     expect(mergeRecords(del, tab).data.prazos.find((p) => p.id === 'p1').excluido).toBe(true);
   });
 });
+
+import { PROFISSOES, profissaoDoCaso } from '../src/data/profissoes.js';
+describe('profissão do caso pelo tipo de veículo', () => {
+  it('motorista de ônibus não cai na profissão de caminhão', () => {
+    const cam = { id: 'u-cam', nome: 'Motorista de caminhão e carreteiro', palavrasChave: 'motorista, caminhão, carreta', re: /motorista|caminh|carret/i, usuario: true };
+    PROFISSOES.unshift(cam);
+    try {
+      expect(profissaoDoCaso({ funcoes: 'Motorista de ônibus e cobrador' }, [{ data: { cargo: 'Cobrador' } }, { data: { cargo: 'Motorista' } }])).not.toBe(cam);
+      expect(profissaoDoCaso({ funcoes: 'Motorista de caminhão' }, [{ data: { cargo: 'Motorista' } }])).toBe(cam);
+      expect(profissaoDoCaso({}, [{ data: { cargo: 'Motorista', atividades: 'transporte de cargas' } }])).toBe(cam);
+    } finally { PROFISSOES.splice(PROFISSOES.indexOf(cam), 1); }
+  });
+});
+describe('profissão: cargo genérico, ônibus nas funções', () => {
+  it('olha o caso inteiro, não só o cargo', () => {
+    const cam = { id: 'u-cam2', nome: 'Motorista de caminhão', palavrasChave: 'motorista, caminhão', re: /motorista|caminh/i, usuario: true };
+    PROFISSOES.unshift(cam);
+    try { expect(profissaoDoCaso({ funcoes: 'Motorista de ônibus urbano' }, [{ data: { cargo: 'Motorista' } }])).not.toBe(cam); }
+    finally { PROFISSOES.splice(PROFISSOES.indexOf(cam), 1); }
+  });
+});
+
+import { roteiroDoCaso } from '../src/roteiroCampo.js';
+describe('roteiro de motorista de ônibus e cobrador', () => {
+  it('não cobra carga e descarga nem usa roteiro de caminhão', () => {
+    const cam = { id: 'u-cam3', nome: 'Motorista de caminhão e carreteiro', palavrasChave: 'motorista, caminhão', re: /motorista|caminh/i, usuario: true, roteiro: ['Quantas entregas fazia por dia?'], documentos: [] };
+    PROFISSOES.unshift(cam);
+    try {
+      const r = roteiroDoCaso({ c: { tipoAtuacao: 'Judicial', papel: 'Perito do Juízo', materia: 'Previdenciária', funcoes: 'Motorista e cobrador de ônibus' },
+        periodos: [{ id: 'p1', data: { empresa: 'Transportes Coletivos X', inicio: '1997-03-05', fim: '2015-05-06', cargo: 'Cobrador e motorista de ônibus', atividades: 'conduzia ônibus urbano', veiculoTipo: 'Ônibus' } }] });
+      const txt = JSON.stringify(r);
+      expect(txt).not.toContain('carga e descarga');
+      expect(txt).not.toContain('Quantas entregas');
+      expect(txt).toContain('cobrança e troco');
+    } finally { PROFISSOES.splice(PROFISSOES.indexOf(cam), 1); }
+  });
+});

@@ -150,3 +150,18 @@ describe('aprendizado do laudo para a ficha da profissão', () => {
     expect(promptProfissao('caso', '')).not.toContain('LACUNAS DO LAUDO (cada uma');
   });
 });
+
+import { descricaoProfissaoDoCaso, promptProfissaoPesquisa } from '../src/basesUsuario.js';
+describe('ficha da profissão pesquisada para caso novo', () => {
+  it('descrição sem nomes de empresa e instrução com pesquisa e fontes', () => {
+    const d = descricaoProfissaoDoCaso({ autorNome: 'Fulano de Tal', funcoes: 'Padeiro', tipoAtuacao: 'Judicial', materia: 'Previdenciária' },
+      [{ data: { empresa: 'Panificadora Exemplo Ltda', cargo: 'Padeiro', atividades: 'forno e masseira' } }]);
+    expect(d).toContain('Padeiro');
+    expect(d).toContain('forno e masseira');
+    expect(d).not.toContain('Panificadora Exemplo');
+    expect(d).not.toContain('Fulano');
+    const p = promptProfissaoPesquisa(d);
+    expect(p).toContain('nunca nomes de pessoas');
+    expect(p).toContain('"fontes"');
+  });
+});

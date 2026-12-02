@@ -1132,10 +1132,13 @@ export async function limparDuplicados(caseId, { aplicar = false } = {}) {
     return [...mapa.values()];
   };
   await grupo(await caseChildren(caseId, 'periodo'), (x) => [nt(x.empresa).slice(0, 30), x.inicio || '', x.fim || ''], false, 'periodos');
-  const meds = await grupo(await caseChildren(caseId, 'medicao'), (x) => [x.agente, x.lavg, x.dose, x.aren, x.vdv, x.tbn, x.valor, x.dataMedicao, x.horaInicio].map((v) => String(v ?? '')), true, 'medicoes');
-  const comMed = new Set(meds.map((m) => m.data.postoId));
+  // a medição só é repetida no mesmo posto ou num posto repetido (mesmo nome-base); em postos diferentes
+  // (motorista e cobrador com a mesma dosimetria) as duas ficam
   const postos = await caseChildren(caseId, 'posto');
   const chaveP = (x) => nt(x.nome).split(' ').slice(0, 2).join(' ');
+  const baseDe = new Map(postos.map((p) => [p.id, chaveP(p.data)]));
+  const meds = await grupo(await caseChildren(caseId, 'medicao'), (x) => [baseDe.get(x.postoId) ?? x.postoId ?? '', x.agente, x.lavg, x.dose, x.aren, x.vdv, x.tbn, x.valor, x.dataMedicao, x.horaInicio].map((v) => String(v ?? '')), true, 'medicoes');
+  const comMed = new Set(meds.map((m) => m.data.postoId));
   for (const ps of postos) {
     if (comMed.has(ps.id)) continue;
     const irmao = postos.find((o) => o !== ps && comMed.has(o.id) && chaveP(o.data) === chaveP(ps.data));

@@ -152,8 +152,11 @@ export async function carregar(caseId) {
   // medição repetida: fica a mais recente (a última extração costuma ser a mais completa)
   // medição sem nenhum valor (aberta e não preenchida) não entra: senão ela seria a "medição representativa" do posto
   const comValor = (x) => ['lavg', 'nen', 'dose', 'aren', 'vdv', 'tbn', 'tg', 'ibutgLido', 'valor'].some((k) => v(x[k]));
-  // o posto entra na chave: a mesma dosimetria lançada em dois postos (ex.: motorista e cobrador no mesmo ônibus) não é repetição
-  const meds = unicos(medicoes.filter((m) => comValor(m.data)), (x) => [x.postoId, x.agente, x.lavg, x.dose, x.aren, x.vdv, x.tbn, x.valor, x.dataMedicao, x.horaInicio], true);
+  // o posto entra na chave pelo "nome-base" (as duas primeiras palavras, o mesmo critério dos postos repetidos abaixo):
+  // a mesma dosimetria em postos diferentes (motorista e cobrador no mesmo ônibus) não é repetição; em dois postos
+  // repetidos por extrações seguidas ("Scania 113" e "Scania 113 H"), é
+  const basePosto = new Map(postos.map((p) => [p.id, normTxt(p.data.nome).split(' ').slice(0, 2).join(' ')]));
+  const meds = unicos(medicoes.filter((m) => comValor(m.data)), (x) => [basePosto.get(x.postoId) ?? x.postoId ?? '', x.agente, x.lavg, x.dose, x.aren, x.vdv, x.tbn, x.valor, x.dataMedicao, x.horaInicio], true);
   const comMed = new Set(meds.map((m) => m.data.postoId));
   // posto sem medição que repete o veículo/posto de outro com medição = duplicado
   const chaveP = (x) => normTxt(x.nome).split(' ').slice(0, 2).join(' ');

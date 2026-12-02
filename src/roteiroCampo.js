@@ -9,7 +9,7 @@
 // ======================================================================
 import { profissaoDoCaso } from './data/profissoes.js';
 import { ehVinculoMotorista } from './docx/penosidade.js';
-import { ehParecerTecnico, remota, chaveVistoria, qtdVistorias, ehAcidente } from './schema.js';
+import { ehParecerTecnico, remota, chaveVistoria, qtdVistorias, ehAcidente, termoDiligencia } from './schema.js';
 import { suspeitaTomCalibracao } from './medicoes.js';
 
 const v = (x) => (x === undefined || x === null ? '' : String(x).trim());
@@ -46,15 +46,18 @@ export function roteiroDoCaso({ c = {}, periodos = [], postos = [], medicoes = [
   // ---------- 1. vistoria / entrevista ----------
   const n = qtdVistorias(c);
   const g = (campo) => v(c[chaveVistoria(n, campo)]);
-  const G = semVistoria ? 'Entrevista' : 'Vistoria';
-  add(G, 'vist-data', `Data e hora de início ${semVistoria ? 'da entrevista' : 'da vistoria'}`, g('Data') && g('Inicio'));
+  // diligência (judicial) ou vistoria (extrajudicial): o mesmo termo das telas do Campo
+  const termo = termoDiligencia(c);
+  const da = `da ${termo.toLowerCase()}`;
+  const G = semVistoria ? 'Entrevista' : termo;
+  add(G, 'vist-data', `Data e hora de início ${semVistoria ? 'da entrevista' : da}`, g('Data') && g('Inicio'));
   if (!semVistoria) {
-    add(G, 'vist-gps', 'Localização (GPS) do local vistoriado', g('Gps'), { dica: 'Toque em "Iniciar diligência" ou no botão do GPS.' });
-    add(G, 'vist-presentes', 'Presentes na vistoria (nome e função)', g('Presentes'));
+    add(G, 'vist-gps', 'Localização (GPS) do local avaliado', g('Gps'), { dica: 'Toque em "Iniciar" ou no botão do GPS.' });
+    add(G, 'vist-presentes', `Presentes na ${termo.toLowerCase()} (nome e função)`, g('Presentes'));
     add(G, 'vist-condicoes', 'Condições do dia (produção, clima, máquinas em operação)', g('Condicoes'));
     add(G, 'vist-fotos', 'Fotos gerais do local (fachada, ambiente, layout)', fts.length >= 3, { dica: fts.length ? `${fts.length} foto(s) até agora.` : '' });
   }
-  add(G, 'vist-fim', `Horário de término ${semVistoria ? 'da entrevista' : 'da vistoria'}`, g('Fim'));
+  add(G, 'vist-fim', `Horário de término ${semVistoria ? 'da entrevista' : da}`, g('Fim'));
 
   // ---------- 2. vínculos ----------
   const motoristas = pers.filter((r) => ehVinculoMotorista(r));

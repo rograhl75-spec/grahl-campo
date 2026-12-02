@@ -111,3 +111,13 @@ describe('roteiro: equipamentos conferidos sozinhos', () => {
     expect(f(vencido).dica).toMatch(/fora de 24 meses/);
   });
 });
+
+describe('Falta coletar: diligência × vistoria', () => {
+  it('usa o termo do tipo de caso', () => {
+    const j = roteiroDoCaso({ c: { tipoAtuacao: 'Judicial', papel: 'Perito do Juízo' } });
+    const e = roteiroDoCaso({ c: { tipoAtuacao: 'Extrajudicial', papel: 'Laudo extrajudicial (contratante)', objeto: ['LTCAT'] } });
+    expect(j.itens.find((i) => i.id === 'vist-presentes').texto).toBe('Presentes na diligência (nome e função)');
+    expect(j.itens.find((i) => i.id === 'vist-data').grupo).toBe('Diligência');
+    expect(e.itens.find((i) => i.id === 'vist-presentes').texto).toBe('Presentes na vistoria (nome e função)');
+  });
+});

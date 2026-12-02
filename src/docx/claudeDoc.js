@@ -15,13 +15,13 @@ export const CONVENCOES_CLAUDE = `FORMATO DA RESPOSTA (o app monta o Word no meu
 - Comece com as linhas "Título: ..." e "Subtítulo: ..." (o subtítulo é opcional).
 - Títulos: "# 1 Título da seção" (primário, abre página nova), "## 1.1 Subtítulo", "### 1.1.1 Item".
 - Parágrafos separados por linha em branco. Negrito com **texto**, itálico com *texto*. O que eu precisar completar ou conferir: [[pendência]].
-- Listas: uma linha por item começando com "- ".
+- Listas: uma linha por item começando com "- ". Enumeração dentro de uma resposta (1., 2., 3. ou a), b), c)) também vira lista, uma linha por item: nunca numere itens no meio do parágrafo.
 - Quadros: uma linha "Quadro: título do quadro", a tabela em Markdown (primeira linha = cabeçalho) e, logo abaixo, "Fonte: ...". Não numere: o app numera.
 - Fluxos (etapas, metodologia, dinâmica de um acidente): uma linha "Fluxo: título" seguida das etapas numeradas "1. Etapa – descrição curta" (até 8).
 - Prefira quadros a parágrafos longos sempre que houver comparação, datas, valores, períodos ou critérios.
 - Fórmulas e cálculos entre cifrões, em notação simples: $NEN = L_{avg} + 16,61 \\cdot \\log(T/8)$, $a_{ren}(T) = a_{rep} \\cdot \\sqrt{T/8}$, $VDV_R(T) = VDV_{R,medido} \\cdot (T/T_{medição})^{0,25}$, $NEN = 93,1 + 16,61 \\cdot \\log(12/8) = 96,0$ dB(A). O app converte em equação do Word.
 - Não escreva o anexo fotográfico (legendas das fotos), a lista de anexos e apêndices, nem local e data: o app insere as fotos com as legendas, os anexos (ART etc.), os apêndices (relatórios de medição, certificados) e a data de emissão.
-- Revise a ortografia e a concordância (português do Brasil).
+- Revise a ortografia e a concordância (português do Brasil). Não repita a mesma expressão ou o mesmo valor na mesma frase (ex.: "a incerteza expandida é de ±0,3 dB (incerteza expandida da…)"); o nome das pessoas e das empresas sempre igual ao dos autos, em todo o texto. Aspas duplas (" "), nunca simples.
 - Não use emojis, HTML nem blocos de código.`;
 
 const limpa = (t) => String(t ?? '').trim();

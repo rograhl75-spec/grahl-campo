@@ -504,16 +504,15 @@ function celula(texto, w, { b, color, tam = 10, fill, borda = 'all', align = 'bo
   return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${bordas(borda)}${shade}<w:vAlign w:val="center"/></w:tcPr>${paras}</w:tc>`;
 }
 
-// Alinhamento por coluna: justificado só em coluna larga com texto corrido; datas, números e
-// textos curtos centralizados; o resto à esquerda (justificar coluna estreita abre buracos).
+// Alinhamento por coluna: datas, números e textos curtos centralizados; texto à esquerda (nunca justificado no quadro).
 function alinhamentoColuna(linhas, ci, w, header) {
   const corpo = linhas.slice(header ? 1 : 0).map((l) => String(l[ci] ?? '').replace(/\[\[|\]\]|\*\*/g, ''));
   if (!corpo.length) return 'left';
-  const media = corpo.reduce((s, t) => s + t.length, 0) / corpo.length;
   const curto = corpo.every((t) => t.length <= 24);
   if (curto) return 'center';
-  // células com itens em linhas separadas ficam à esquerda (justificar abre espaços nas linhas curtas)
-  if (w >= LARGURA * 0.3 && media > 70 && !corpo.some((t) => t.includes('\n'))) return 'both';
+  // texto nos quadros sempre à esquerda: justificar abre espaços nas colunas e, com a última linha curta, parece
+  // centralizado – um quadro saía justificado e o outro à esquerda (v2.108.1: padronizado)
+  void w;
   return 'left';
 }
 
@@ -576,7 +575,9 @@ export function tabela(linhas, { larguras, header = true, tam = 10, alinhar = 'a
   const ncol = Math.max(...linhas.map((l) => l.length));
   const ws = larguras ? larguras.map((f) => Math.round(f * LARGURA)) : Array(ncol).fill(Math.round(LARGURA / ncol));
   // 'left' pedido no quadro: texto à esquerda (sem justificar, que abre espaços nas colunas estreitas); colunas curtas seguem centralizadas
-  const al = ws.map((w, ci) => (alinhar === 'center' ? 'center' : alinhar === 'left' ? (alinhamentoColuna(linhas, ci, w, header) === 'center' ? 'center' : 'left') : alinhamentoColuna(linhas, ci, w, header)));
+  // quadro de duas colunas (campo / informação): as duas à esquerda, em todos os quadros; nos demais, colunas curtas
+  // (datas, valores, códigos) centralizadas e as de texto à esquerda
+  const al = ws.map((w, ci) => (alinhar === 'center' ? 'center' : ncol === 2 && header ? 'left' : alinhamentoColuna(linhas, ci, w, header)));
   const grid = `<w:tblGrid>${ws.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
   const rows = linhas.map((l, ri) => {
     const isH = header && ri === 0;

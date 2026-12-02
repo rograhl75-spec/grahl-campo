@@ -13,7 +13,8 @@ export async function lerRoteiro(caseId) {
   if (!caso) return null;
   const [periodos, postos, medicoes, fotos, quesitos, agentes, fds, anexos] = await Promise.all(
     ['periodo', 'posto', 'medicao', 'foto', 'quesito', 'agenteAvaliado', 'fds', 'anexo'].map((k) => caseChildren(caseId, k)));
-  return roteiroDoCaso({ c: caso.data, periodos, postos, medicoes, fotos, quesitos, agentes, fds, anexos });
+  const equipamentos = (await db.records.where('kind').equals('equip').toArray()).filter((e) => !e.deleted);
+  return roteiroDoCaso({ c: caso.data, periodos, postos, medicoes, fotos, quesitos, agentes, fds, anexos, equipamentos });
 }
 
 export function FaltaColetar({ rec, extra = null }) {

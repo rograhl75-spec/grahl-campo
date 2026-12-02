@@ -1331,7 +1331,7 @@ function EntrevistaVinculos({ rec }) {
       </div>
       <p class="dica">Toque no vínculo para registrar ou corrigir a entrevista. Vínculo de motorista: veículo da época (e a troca de veículo, se houve), carga, trajetos, jornada, pernoite, horas de condução e os fatores de penosidade. Outros vínculos (indústria, serraria…): atividades, agentes e jornada. As respostas vão direto para o laudo ou o parecer. Os vínculos (empresa e datas) vêm da CTPS/CNIS, na etapa {nomeEtapa('autos', rec.data)}.</p>
       {ps.some((r) => ehVinculoMotorista(r)) && <div class="regra-caso">
-        <TF rec={rec} k="foraDirecaoH" label="Regra do caso: horas por dia fora da direção (carga, descarga, paradas) – ex.: 5" inputMode="decimal" />
+        <TF rec={rec} k="foraDirecaoH" label="Regra do caso: horas por dia fora da direção (carga e descarga, paradas, esperas em terminal) – ex.: 5" inputMode="decimal" />
         <small class="dica">Com a regra, o tempo de condução de cada vínculo sem horas digitadas = jornada da entrevista − estas horas (sai no parecer com a explicação).</small>
       </div>}
       {!ps.length && <p class="vazio">Nenhum vínculo cadastrado. Importe a CTPS/CNIS e a entrevista na etapa {nomeEtapa('autos', rec.data)}, ou gere o "Roteiro de entrevista do motorista" em 4. Petições → Outros documentos do caso.</p>}

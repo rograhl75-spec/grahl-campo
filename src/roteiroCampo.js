@@ -58,6 +58,10 @@ export function roteiroDoCaso({ c = {}, periodos = [], postos = [], medicoes = [
 
   // ---------- 2. vínculos ----------
   const motoristas = pers.filter((r) => ehVinculoMotorista(r));
+  // transporte de passageiros (ônibus, cobrador): não há carga e descarga; a rotina é de linha, terminal e cobrança
+  const semAc = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const RE_PASSAGEIROS = /onibus|coletiv|cobrador|passageir|micro-?onibus|transporte urbano/i;
+  const ehPassageiros = (r) => RE_PASSAGEIROS.test(semAc(`${r.data.cargo || ''} ${r.data.funcao || ''} ${r.data.atividades || ''} ${r.data.tipoTransporte || ''} ${r.data.veiculoTipo || ''} ${r.data.empresa || ''}`));
   pers.forEach((r, i) => {
     const d = r.data;
     const nome = `V${i + 1} – ${curto(d.empresa || 'vínculo', 32)} (${br(d.inicio) || '?'} a ${d.fim ? br(d.fim) : 'atual'})`;
@@ -67,7 +71,7 @@ export function roteiroDoCaso({ c = {}, periodos = [], postos = [], medicoes = [
     if (ehVinculoMotorista(r)) {
       if (!v(d.veiculoTipo) && !v(d.veiculoModelo)) falta.push('veículo');
       if (!v(d.jornadaSemanal) && !v(d.conducaoH)) falta.push('jornada / horas de condução');
-      if (!v(d.cargaDescarga) && !v(d.carregaDescarrega)) falta.push('carga e descarga');
+      if (!ehPassageiros(r) && !v(d.cargaDescarga) && !v(d.carregaDescarrega)) falta.push('carga e descarga');
     }
     add('Vínculos', `per-${r.id}`, falta.length ? `${nome}: falta ${falta.join(', ')}` : nome, !falta.length);
   });
@@ -141,7 +145,9 @@ export function roteiroDoCaso({ c = {}, periodos = [], postos = [], medicoes = [
   }
   if (motoristas.length && !prof) {
     add('Roteiro – Motorista / operador', 'mot-veiculo', 'Veículo avaliado: placa, marca, modelo, ano (CRLV ou consulta da placa) e fotos da cabine e do assento', psts.some((p) => v(p.data.placa) || v(p.data.veiculoAvaliado)) || semVistoria);
-    add('Roteiro – Motorista / operador', 'mot-rotina', 'Rotina por vínculo: trajetos, pernoite, carga e descarga, pausas, acesso a sanitários', false, { auto: false });
+    add('Roteiro – Motorista / operador', 'mot-rotina', motoristas.every(ehPassageiros)
+      ? 'Rotina por vínculo: linhas e trajetos, número de viagens, pausas nos terminais, acesso a sanitários, cobrança e troco, assaltos e agressões'
+      : 'Rotina por vínculo: trajetos, pernoite, carga e descarga, pausas, acesso a sanitários', false, { auto: false });
   }
   // vínculos fora da saúde e fora de motorista (indústria, comércio, rural): roteiro geral do posto, por vínculo;
   // empresa fechada: testemunhas e empresa similar (sem vistoria possível)

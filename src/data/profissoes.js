@@ -366,6 +366,21 @@ export const PROFISSOES = [
 
 const v = (x) => (x === undefined || x === null ? '' : String(x).trim());
 // profissão do caso: a escolhida no cadastro ou a reconhecida pelo cargo / funções
+// tipo de veículo/máquina: uma profissão que fala de um tipo (ex.: caminhão) não serve a um caso de outro tipo (ônibus)
+const TIPOS_VEICULO = [/caminh|carret|bitrem|rodotrem|truck/i, /onibus|coletiv|cobrador|micro-?onibus/i, /trator|colheitadeir|maquin.*agric/i, /empilhadeir/i, /ambulanc/i, /taxi|aplicativo/i];
+const semAcento = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export function serveAoTexto(p, txt) {
+  const nomeP = semAcento(`${p.nome || ''} ${p.palavrasChave || ''}`);
+  const t = semAcento(txt);
+  for (const re of TIPOS_VEICULO) {
+    if (!re.test(nomeP)) continue;
+    // a profissão é desse tipo: o texto precisa falar desse tipo, ou não falar de nenhum outro
+    if (re.test(t)) continue;
+    if (TIPOS_VEICULO.some((o) => o !== re && o.test(t))) return false;
+  }
+  return true;
+}
+
 export function profissaoDoCaso(c = {}, periodos = []) {
   if (v(c.profissao)) return PROFISSOES.find((p) => p.id === c.profissao || p.nome === c.profissao) || null;
   // o cargo pesa mais que as atividades; as profissões do signatário vêm antes das do app; sem diferença de acento
@@ -375,7 +390,7 @@ export function profissaoDoCaso(c = {}, periodos = []) {
   const t = [c.funcoes, c.atividadesAlegadas, ...periodos.map((r) => `${(r.data || r).cargo || ''} ${(r.data || r).atividades || ''}`)].map(v).join(' ');
   for (const txt of [cargos, t]) {
     if (!txt.trim()) continue;
-    const p = ordem.find((x) => x.re.test(txt) || x.re.test(semAc(txt)));
+    const p = ordem.find((x) => (x.re.test(txt) || x.re.test(semAc(txt))) && serveAoTexto(x, `${cargos} ${t}`));
     if (p) return p;
   }
   return null;

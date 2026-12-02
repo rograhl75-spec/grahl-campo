@@ -746,6 +746,8 @@ function RedacaoDoc({ rec, chaves, titulo, tipo = 'laudo', peticao = false, gera
           <div class="linha-botoes">
             <button type="button" class="sec" onClick={() => setMarcados(Object.fromEntries(itens.map((x) => [x.n, true])))}>Marcar todos</button>
             <button type="button" class="sec" onClick={() => setMarcados({})}>Desmarcar todos</button>
+            <button type="button" class="sec" onClick={async () => { try { await navigator.clipboard.writeText(textoDaAuditoria(itens)); setMsg('✓ Pontos da auditoria copiados: cole no chat ou num documento.'); } catch { baixarArquivo(new Blob([textoDaAuditoria(itens)], { type: 'text/plain' }), `Auditoria_${carimbo()}.txt`); } }}>📋 Copiar todos os pontos</button>
+            <button type="button" class="sec" onClick={() => baixarArquivo(new Blob([textoDaAuditoria(itens)], { type: 'text/plain;charset=utf-8' }), `Auditoria_${carimbo()}.txt`)}>⬇ Baixar (.txt)</button>
           </div>
           {itens.map((x) => (
             <div class={`item-auditoria grav-${x.gravidade}`}>
@@ -1111,4 +1113,15 @@ function MemoriaExcel({ rec }) {
       {msg && <small class={msg.startsWith('✓') ? 'ok-msg' : 'erro-msg'}>{msg}</small>}
     </div>
   );
+}
+
+
+// pontos da auditoria em texto corrido (para copiar, baixar e levar ao chat ou a outro documento)
+export function textoDaAuditoria(itens = []) {
+  return itens.map((x) => [
+    `${x.n}. ${x.onde || 'Texto'} (${x.gravidade || '-'}) – ${x.problema || ''}`,
+    x.pergunta ? `   Informe: ${x.pergunta}` : '',
+    x.buscar ? `   Trecho atual: "${x.buscar}"` : '',
+    x.buscar ? `   Correção proposta: "${x.substituir || ''}"` : '   Sem troca proposta.',
+  ].filter(Boolean).join('\n')).join('\n\n');
 }

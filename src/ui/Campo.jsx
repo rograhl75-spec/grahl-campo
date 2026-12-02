@@ -936,6 +936,7 @@ function RevisaoDaColeta({ rec }) {
       {r?.texto && (
         <details open>
           <summary><b>Última revisão</b> <small class="dica">{new Date(r.em).toLocaleString('pt-BR')}{r.motivo ? ` · ${r.motivo}` : ''}</small>{r.cortada && <small class="aviso-txt"> · a resposta foi cortada no limite de tamanho: pode faltar o fim da lista</small>}</summary>
+          <div class="linha-botoes"><button type="button" class="mini sec" onClick={async () => { const t = itensDaRevisao(r.texto).map((x) => (x.tipo === 'item' ? `${r.feitos?.[x.i] ? '[x]' : '[ ]'} ${x.t}` : x.tipo === 'titulo' ? `\n${x.t}` : x.t)).join('\n'); try { await navigator.clipboard.writeText(t); setCopiado('✓ Revisão copiada: cole no chat ou num documento.'); } catch { baixarArquivo(new Blob([t], { type: 'text/plain;charset=utf-8' }), 'Revisao_da_coleta.txt'); } }}>📋 Copiar a revisão</button></div>
           <div class="revisao-itens">
             {itens.map((x) => (x.tipo === 'item'
               ? <label class={`falta-item ${r.feitos?.[x.i] ? 'feito' : ''}`} key={x.i}><input type="checkbox" checked={!!r.feitos?.[x.i]} onChange={(e) => marcarItemRevisao(rec.id, x.i, e.currentTarget.checked)} /><span>{x.t}</span></label>

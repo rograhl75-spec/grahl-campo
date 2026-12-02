@@ -439,6 +439,8 @@ function Medicoes({ caseId, postoId, ctx = {}, caso }) {
 // Diligência com uma aba por vistoria (1ª, 2ª…): a 2ª em diante tem os mesmos campos e o "o que foi feito nesta vistoria".
 function Diligencia({ rec, iniciar, pegarGps, gpsMsg, soEntrevista = false }) {
   const c = rec.data;
+  // caso de motorista / operador (veículo paradigma na diligência)
+  const ehMotoristaCaso = c.penosidade === 'Sim' || (c.objeto || []).includes('Penosidade (motorista)') || /motorist|cobrador|caminh|[ôo]nibus|operador de m[áa]quin|tratorist/i.test(`${c.funcoes || ''}`);
   const qtd = qtdVistorias(c);
   const [sel, setSel] = useState(qtd);
   const n = Math.min(sel, qtd);
@@ -510,6 +512,9 @@ function Diligencia({ rec, iniciar, pegarGps, gpsMsg, soEntrevista = false }) {
         <TF rec={rec} k={k('Local')} label={n > 1 ? 'Local (empresa / unidade) – em branco = o da 1ª vistoria' : 'Local (empresa / unidade)'} />
         <TF rec={rec} k={k('Endereco')} label="Endereço" />
       </div>
+      {/* veículo/equipamento paradigma da diligência: vai para a petição de agendamento e para o laudo (motorista,
+          operador; ou quando a extração dos autos já o trouxe) */}
+      {n === 1 && (String(c.vistoriaVeiculo || '').trim() || ehMotoristaCaso) && <TF rec={rec} k="vistoriaVeiculo" label="Veículo / equipamento paradigma da diligência (marca, modelo, ano, placa) – o efetivamente avaliado" />}
       <TF rec={rec} k={k('Presentes')} label="Pessoas presentes (nome – função – quem representa)" area rows={3} />
       {n > 1 && anterior && !String(c[k('Presentes')] || '').trim() && (
         <div class="linha-botoes"><button type="button" class="mini" onClick={async () => { await salvar(rec.id, k('Presentes'), anterior); avisarAlteracao(); }}>

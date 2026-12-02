@@ -54,7 +54,7 @@ export function promptFotos(fotos = [], { nomePosto = {}, contexto = '' } = {}) 
   const lista = fotos.map((f, i) => `- Foto ${f.numero ?? i + 1}${f.data.postoId && nomePosto[f.data.postoId] ? ` · posto: ${nomePosto[f.data.postoId]}` : ''}${f.data.tiradaEm ? ` · ${dataHora(f.data.tiradaEm)}` : ''}${f.data.nomeArquivo ? ` · arquivo: ${f.data.nomeArquivo}` : ''}${f.data.legenda ? ` · legenda atual: ${f.data.legenda}` : ''}`).join('\n');
   return `Anexei fotos de uma vistoria técnica (engenharia de segurança do trabalho)${contexto ? ` – ${contexto}` : ''}. Os arquivos se chamam "Foto N" (N = número da foto no meu app); nas folhas de contato, o número aparece no canto de cada foto.
 Para cada foto:
-1. "legenda": uma frase objetiva do que a foto mostra (máquina, posto, atividade, produto, EPI), no estilo de legenda de laudo. Se a legenda atual já estiver boa, repita-a.
+1. "legenda": uma frase objetiva do que a foto mostra (máquina, posto, atividade, produto, EPI), no estilo de legenda de laudo, dizendo o que distingue esta foto das outras (duas fotos nunca com a mesma legenda); texto de placas entre aspas duplas; sem barras no lugar de palavras. Se a legenda atual já estiver boa, repita-a.
 2. "tipo": Máquina / veículo | Equipamento de medição | Produto químico (rótulo) | EPI | Posto / ambiente | Documento | Outro.
 3. "identificacao": SOMENTE o que estiver legível na imagem – marca, modelo, nº de série e ano (plaqueta), nome comercial, fabricante e lote (rótulo), nº do CA (EPI), valor e unidade mostrados no display de um equipamento de medição. Não deduza nem complete de memória; o que não estiver legível fica de fora.
 4. "confianca": alta | média | baixa (legibilidade).

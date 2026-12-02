@@ -1,4 +1,4 @@
-import { nen, lavgDaDose, ibutg, fmt, num, minutos, fatorQ, doseJornada } from './calc.js';
+import { nen, lavgDaDose, ibutg, fmt, num, minutos, fatorQ, doseJornada, doseJaProjetada } from './calc.js';
 import { CONDICAO_CALOR } from './schema.js';
 
 // Campos de cada tipo de medição: [chave, rótulo, tipo, opções]
@@ -77,14 +77,16 @@ export function calculados(m, ctx = {}) {
     if (ctx.prev !== false && q === 3) out.push(['NEN – previdenciário', 'dosímetro com q = 3: refazer a leitura com q = 5 (critério do signatário em todo o período)', '']);
     else if (ctx.prev !== false && isFinite(n)) out.push(['NEN (q=5) – previdenciário', `${fmt(n)} dB(A)`, isFinite(nRel) ? 'do relatório do dosímetro' : 'NEN = Lavg + 16,61 × log(TE/480)']);
     const dose = num(d.dose);
-    const doseJ = doseJornada(d.dose, d.tempoAmostragem, d.jornada);
+    const projRel = doseJaProjetada(d.dose, d.tempoAmostragem, d.jornada, d.lavg, q);
+    const doseJ = doseJornada(d.dose, d.tempoAmostragem, d.jornada, d.lavg);
     const proj = isFinite(doseJ) && doseJ !== dose;
     if (ctx.prev !== true && isFinite(doseJ)) {
       if (q === 3) out.push(['Situação – NR-15, Anexo 1 (trabalhista)', 'dosímetro com q = 3: a NR-15 adota q = 5 – refaça a leitura com q = 5 para o enquadramento trabalhista', '']);
       else out.push(['Situação – NR-15, Anexo 1 (trabalhista)', `dose ${proj ? `projetada para a jornada de ${fmt(doseJ)}% (medida: ${fmt(dose)}% no tempo amostrado)` : `de ${fmt(dose)}%`} – ${Math.round(doseJ * 10) / 10 > 100 ? 'acima' : 'dentro'} do limite de tolerância`, 'limite: dose de 100% (85 dB(A) para 8 h, q = 5)' + (proj ? '; D(jornada) = D × TE / T amostrado' : '')]);
     }
-    const ld = lavgDaDose(d.dose, d.tempoAmostragem, q);
-    if (isFinite(ld)) out.push([`${q === 3 ? 'Leq' : 'Lavg'} calculado pela dose`, `${fmt(ld)} dB(A)`, `Conferência: 85 + ${q === 3 ? '10' : '16,61'} × log(D / (100 × T/480))`]);
+    // dose já projetada pelo aparelho para a jornada: a conferência usa a jornada (TE), não o tempo amostrado
+    const ld = lavgDaDose(d.dose, projRel ? d.jornada : d.tempoAmostragem, q);
+    if (isFinite(ld)) out.push([`${q === 3 ? 'Leq' : 'Lavg'} calculado pela dose`, `${fmt(ld)} dB(A)`, `Conferência: 85 + ${q === 3 ? '10' : '16,61'} × log(D / (100 × ${projRel ? 'TE' : 'T'}/480))${projRel ? ' – a dose do relatório já está projetada para a jornada' : ''}`]);
     const ci = num(d.calibInicial), cf = num(d.calibFinal);
     if (isFinite(ci) && isFinite(cf)) out.push(['Desvio de calibração', `${fmt(cf - ci)} dB`, '']);
   }

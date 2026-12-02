@@ -4,7 +4,7 @@
 import { gerarXlsx, col } from './xlsx.js';
 import { carregar, subperiodosRuido, subperiodosVibracao, usaParadigmas, dataBR, hojeLocal } from './docx/base.js';
 import { tempoConducao } from './docx/penosidade.js';
-import { num, minutos, fatorQ, nen as nenCalc, lavgDaDose, doseJornada, ibutg } from './calc.js';
+import { num, minutos, fatorQ, nen as nenCalc, lavgDaDose, doseJornada, ibutg, doseJaProjetada } from './calc.js';
 import { vibracaoDoParadigma } from './paradigmas.js';
 import { contextoLegal, CONDICAO_CALOR } from './schema.js';
 import { empresaLimpa } from './nomes.js';
@@ -57,7 +57,7 @@ export async function memoriaDeCalculo(caseId) {
     const it = ruido.map((m) => {
       const d = m.data; const q = fatorQ(d);
       const T = minutosAmostra(d.tempoAmostragem), TE = minutos(d.jornada);
-      return { m, q, T, TE, dose: num(d.dose), lavg: num(d.lavg), nenRel: num(d.nen), k: q === 3 ? 10 : 16.61 };
+      return { m, q, T, TE, dose: num(d.dose), lavg: num(d.lavg), nenRel: num(d.nen), k: q === 3 ? 10 : 16.61, proj: doseJaProjetada(d.dose, d.tempoAmostragem, d.jornada, d.lavg, q) ? 1 : 0 };
     });
     const cols = [
       ['posto', 'Posto / atividade', (x) => posto(x.m), 26],
@@ -66,7 +66,8 @@ export async function memoriaDeCalculo(caseId) {
       ['TE', 'Jornada TE (min)', (x) => n(x.TE, 'n0'), 10],
       ['q', 'q (fator de duplicação)', (x) => ({ v: x.q, e: 'n0' }), 10],
       ['k', 'k = q / log10(2)', (x, L) => fx(`IF(${L('q')}=3,10,16.61)`, x.k), 9],
-      ['dose', 'Dose medida D (%)', (x) => n(x.dose, 'n1'), 10],
+      ['dose', 'Dose do relatório D (%)', (x) => n(x.dose, 'n1'), 10],
+      ['proj', 'D já projetada para a jornada pelo aparelho? (1 = sim)', (x) => ({ v: x.proj, e: 'n0' }), 11],
       ['lavg', `${'Lavg / Leq'} do relatório (dB(A))`, (x) => n(x.lavg, 'n1'), 12],
     ];
     if (prev !== false) {
@@ -78,11 +79,11 @@ export async function memoriaDeCalculo(caseId) {
         return fx(`IF(${L('nen')}="","",IF(${L('q')}=3,"q = 3: refazer com q = 5",IF(ROUND(${L('nen')},1)>85,"Acima de 85 dB(A)","Até 85 dB(A)")))`, v === null ? '' : x.q === 3 ? 'q = 3: refazer com q = 5' : arred(v, 1) > 85 ? 'Acima de 85 dB(A)' : 'Até 85 dB(A)', 'res');
       }, 18]);
     }
-    cols.push(['lavgDose', 'L pela dose = 85 + k·log10(D/(100·T/480)) (conferência)', (x, L) => fx(`IF(OR(${L('dose')}="",${L('T')}=""),"",85+${L('k')}*LOG10(${L('dose')}/(100*${L('T')}/480)))`, fin(lavgDaDose(x.dose, x.T, x.q)) ?? '', 'n1'), 15]);
+    cols.push(['lavgDose', 'L pela dose = 85 + k·log10(D/(100·T/480)) (conferência)', (x, L) => fx(`IF(OR(${L('dose')}="",${L('T')}=""),"",85+${L('k')}*LOG10(${L('dose')}/(100*IF(${L('proj')}=1,${L('TE')},${L('T')})/480)))`, fin(lavgDaDose(x.dose, x.proj ? x.TE : x.T, x.q)) ?? '', 'n1'), 15]);
     if (prev !== true) {
-      cols.push(['doseJ', 'Dose projetada para a jornada = D·TE/T (%)', (x, L) => fx(`IF(${L('dose')}="","",IF(OR(${L('T')}="",${L('TE')}=""),${L('dose')},${L('dose')}*${L('TE')}/${L('T')}))`, fin(isFinite(x.T) && isFinite(x.TE) ? x.dose * x.TE / x.T : x.dose) ?? '', 'n1'), 13]);
+      cols.push(['doseJ', 'Dose projetada para a jornada = D·TE/T (%)', (x, L) => fx(`IF(${L('dose')}="","",IF(OR(${L('proj')}=1,${L('T')}="",${L('TE')}=""),${L('dose')},${L('dose')}*${L('TE')}/${L('T')}))`, fin(!x.proj && isFinite(x.T) && isFinite(x.TE) ? x.dose * x.TE / x.T : x.dose) ?? '', 'n1'), 13]);
       cols.push(['sitTrab', 'Trabalhista (NR-15, Anexo 1): dose > 100%?', (x, L) => {
-        const dj = isFinite(x.T) && isFinite(x.TE) ? x.dose * x.TE / x.T : x.dose;
+        const dj = !x.proj && isFinite(x.T) && isFinite(x.TE) ? x.dose * x.TE / x.T : x.dose;
         return fx(`IF(${L('doseJ')}="","",IF(${L('q')}=3,"q = 3: refazer com q = 5",IF(ROUND(${L('doseJ')},1)>100,"Acima do limite (dose > 100%)","Dentro do limite")))`, !isFinite(dj) ? '' : x.q === 3 ? 'q = 3: refazer com q = 5' : arred(dj, 1) > 100 ? 'Acima do limite (dose > 100%)' : 'Dentro do limite', 'res');
       }, 20]);
     }

@@ -60,7 +60,7 @@ export function linhasConclusivoTrab(dados) {
     const posto = nome(x.postoId);
     if (x.agente === 'Ruído') {
       if (fatorQ(m) === 3) { rows.push([posto, 'Ruído (Anexo 1)', 'dose 100% (85 dB(A), 8 h)', `${x.dose ? `${x.dose}%` : ''} (q = 3)`, '[[refazer com q = 5]]', '']); continue; }
-      const dj = doseJornada(x.dose, x.tempoAmostragem, x.jornada);
+      const dj = doseJornada(x.dose, x.tempoAmostragem, x.jornada, x.lavg);
       if (!isFinite(dj)) continue;
       const sup = Math.round(dj * 10) / 10 > 100;
       rows.push([posto, 'Ruído (Anexo 1)', 'dose 100% (85 dB(A), 8 h)', `dose ${fmt(dj)}%`, sup ? 'Supera' : 'Não supera', sup ? GRAU['médio'] : '—']);
@@ -389,7 +389,7 @@ export function linhasRecomendacoes(dados) {
     const x = m.data;
     const posto = nome(x.postoId);
     if (x.agente === 'Ruído') {
-      const dj = doseJornada(x.dose, x.tempoAmostragem, x.jornada);
+      const dj = doseJornada(x.dose, x.tempoAmostragem, x.jornada, x.lavg);
       if (isFinite(dj) && dj >= 50) rows.push([posto, 'Ruído', `dose ${fmt(dj)}% (nível de ação: 50%)`, 'Enclausuramento ou isolamento da fonte, manutenção, redução do tempo de exposição; PCA com audiometrias (NR-7); protetor auricular adequado (NRRsf), com treinamento e troca']);
     } else if (/corpo inteiro/.test(x.agente || '')) {
       const a = numQ(x.aren), vd = numQ(x.vdv);

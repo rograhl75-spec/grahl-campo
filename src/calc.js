@@ -79,10 +79,22 @@ export function lavgDaDose(dose, tempoAmostragem, q = 5) {
   return 85 + kQ(q) * Math.log10(D / (100 * (t / 480)));
 }
 
+// O DoseMax (e outros) trazem às vezes a dose já projetada para a jornada configurada, e não a dose do tempo
+// amostrado. Com o Lavg do relatório, decide qual das duas leituras ele confirma (até 1 dB de diferença).
+export function doseJaProjetada(dose, tempoAmostragem, jornada, lavg, q = 5) {
+  const L = num(lavg);
+  if (!isFinite(L)) return false;
+  const pelaAmostra = lavgDaDose(dose, tempoAmostragem, q), pelaJornada = lavgDaDose(dose, jornada, q);
+  if (!isFinite(pelaJornada)) return false;
+  return Math.abs(pelaJornada - L) <= 1 && (!isFinite(pelaAmostra) || Math.abs(pelaJornada - L) < Math.abs(pelaAmostra - L));
+}
+
 // Dose projetada para a jornada (mesma condição de exposição): D × TE / T amostrado
-export function doseJornada(dose, tempoAmostragem, jornada) {
+export function doseJornada(dose, tempoAmostragem, jornada, lavg) {
   const D = num(dose), ta = minutos(tempoAmostragem), te = minutos(jornada);
   if (!isFinite(D)) return NaN;
+  // dose do relatório já projetada para a jornada: não projeta de novo
+  if (lavg !== undefined && doseJaProjetada(dose, tempoAmostragem, jornada, lavg)) return D;
   return isFinite(ta) && isFinite(te) && ta > 0 && Math.abs(te - ta) > 1 ? D * (te / ta) : D;
 }
 

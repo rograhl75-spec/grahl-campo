@@ -121,3 +121,16 @@ describe('Falta coletar: diligência × vistoria', () => {
     expect(e.itens.find((i) => i.id === 'vist-presentes').texto).toBe('Presentes na vistoria (nome e função)');
   });
 });
+
+import { doseJaProjetada, doseJornada } from '../src/calc.js';
+import { calculados } from '../src/medicoes.js';
+describe('dose do relatório já projetada para a jornada', () => {
+  it('reconhece pela coerência com o Lavg', () => {
+    expect(doseJaProjetada('214,99', '00:14:15', '6h', '92,6')).toBe(true);
+    expect(doseJaProjetada('8,51', '00:14:15', '6h', '92,6')).toBe(false);
+    expect(doseJornada('214,99', '00:14:15', '6h', '92,6')).toBeCloseTo(214.99, 2);
+    const c = calculados({ agente: 'Ruído', dose: '214,99', tempoAmostragem: '00:14:15', jornada: '6h', lavg: '92,6', q: '5' });
+    const l = c.find(([r]) => /calculado pela dose/.test(r));
+    expect(l[1]).toBe('92,6 dB(A)');
+  });
+});

@@ -41,7 +41,7 @@ export async function pendenciasDoCaso(caseId) {
   if (semTdigitado.length || String(c.foraDirecaoH || '').trim()) {
     itens.push({
       id: 'foraDirecaoH', grupo: 'Regra do caso', rec: caseId, campo: 'foraDirecaoH', tipo: 'numero', valor: c.foraDirecaoH || '',
-      titulo: 'Horas por dia fora da direção (carga, descarga e paradas)',
+      titulo: 'Horas por dia fora da direção (carga e descarga, paradas, esperas em terminal)',
       explicacao: semTdigitado.length ? `Vale para os ${semTdigitado.length} vínculo(s) sem tempo de condução digitado: condução = jornada da entrevista − estas horas. Ex.: 5.`
         : 'Todos os vínculos já têm o tempo de condução; a regra vale para os que vierem sem ele. Abaixo, a condução que vai para o documento.',
       respondido: isFinite(horasForaTexto(c.foraDirecaoH || '')),

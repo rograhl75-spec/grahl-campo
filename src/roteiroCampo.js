@@ -28,7 +28,7 @@ export function tipoDoRoteiro(c = {}) {
 }
 
 // lista de itens { id, grupo, texto, feito, auto, dica } e de alertas { id, texto }
-export function roteiroDoCaso({ c = {}, periodos = [], postos = [], medicoes = [], fotos = [], quesitos = [], agentes = [], fds = [], anexos = [] } = {}) {
+export function roteiroDoCaso({ c = {}, periodos = [], postos = [], medicoes = [], fotos = [], quesitos = [], agentes = [], fds = [], anexos = [], equipamentos = [] } = {}) {
   const marcas = c.roteiroCampo && typeof c.roteiroCampo === 'object' ? c.roteiroCampo : {};
   const itens = [];
   const alertas = [];
@@ -176,7 +176,19 @@ export function roteiroDoCaso({ c = {}, periodos = [], postos = [], medicoes = [
     add('Periculosidade', 'peric-tempo', 'Tempo e frequência de permanência na área de risco', false, { auto: false });
   }
   if (meds.length || psts.some((p) => /ru[íi]do|calor|vibra/i.test(v(p.data.agentes)))) {
-    add('Medições', 'med-equip', 'Equipamentos usados com número de série e certificado de calibração válido', false, { auto: false });
+    // conferência automática: cada medição com equipamento escolhido, que tem número de série e calibração
+    // até 24 meses antes da data da medição (validade adotada pelo signatário)
+    const eqs = new Map(equipamentos.map((e) => [e.id, e.data || {}]));
+    const okEq = (m) => {
+      const e = eqs.get(m.data.equipamentoId); if (!e || !v(e.serie) || !/^\d{4}-\d{2}-\d{2}/.test(e.dataCalibracao || '')) return false;
+      const dm = /^\d{4}-\d{2}-\d{2}/.test(m.data.dataMedicao || '') ? m.data.dataMedicao : (c.vistoriaData || '');
+      if (!dm) return true;
+      const lim = new Date(`${e.dataCalibracao.slice(0, 10)}T12:00:00`); lim.setMonth(lim.getMonth() + 24);
+      return e.dataCalibracao.slice(0, 10) <= dm && new Date(`${dm.slice(0, 10)}T12:00:00`) <= lim;
+    };
+    const semEq = meds.filter((m) => !okEq(m));
+    add('Medições', 'med-equip', 'Equipamentos usados com número de série e certificado de calibração válido', meds.length > 0 && !semEq.length,
+      { dica: semEq.length && meds.length ? `${semEq.length} medição(ões) sem o equipamento escolhido ou com calibração fora de 24 meses.` : '' });
   }
 
   const pendentes = itens.filter((x) => !x.feito);

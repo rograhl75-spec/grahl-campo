@@ -97,3 +97,17 @@ describe('profissão: melhor correspondência e palavras genéricas', () => {
     expect(palavrasGenericas(['motorista de ônibus', 'cobrador'])).toEqual([]);
   });
 });
+
+describe('roteiro: equipamentos conferidos sozinhos', () => {
+  const base = { c: { tipoAtuacao: 'Judicial', papel: 'Perito do Juízo', vistoriaData: '2026-11-20' }, postos: [{ id: 'ps', data: { nome: 'Ônibus', agentes: 'ruído' } }] };
+  const item = (r) => r.grupos ? r.grupos.flatMap((g) => g.itens).find((i) => i.id === 'med-equip') : JSON.stringify(r).match(/"id":"med-equip"[^}]*"feito":(true|false)/)?.[1];
+  it('marca quando cada medição tem equipamento com série e calibração em 24 meses', () => {
+    const eq = [{ id: 'e1', data: { serie: '123', dataCalibracao: '2025-10-01' } }];
+    const ok = roteiroDoCaso({ ...base, medicoes: [{ id: 'm1', data: { postoId: 'ps', agente: 'Ruído', equipamentoId: 'e1', dataMedicao: '2026-11-20' } }], equipamentos: eq });
+    const vencido = roteiroDoCaso({ ...base, medicoes: [{ id: 'm1', data: { postoId: 'ps', agente: 'Ruído', equipamentoId: 'e1', dataMedicao: '2028-11-20' } }], equipamentos: eq });
+    const f = (r) => r.itens.find((i) => i.id === 'med-equip');
+    expect(f(ok).feito).toBe(true);
+    expect(f(vencido).feito).toBe(false);
+    expect(f(vencido).dica).toMatch(/fora de 24 meses/);
+  });
+});

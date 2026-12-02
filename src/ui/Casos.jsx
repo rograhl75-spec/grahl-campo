@@ -46,15 +46,17 @@ export function papelCurto(p) {
 
 const somaDias = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const FASES_LAUDO_PENDENTE = ['A preparar', 'Aguardando depósito dos honorários', 'Diligência agendada', 'Diligência realizada', 'Laudo / parecer em elaboração', undefined, ''];
+// laudo/parecer já protocolado (ou entregue) ou fase depois do laudo: o prazo do laudo sai da agenda
+export const laudoPendente = (d) => FASES_LAUDO_PENDENTE.includes(d.fase) && !d.laudoData && !d.parecerAtData;
 // prazos vencidos há até 15 dias continuam visíveis (em vermelho); diligência passada não é prazo
 function vencidoRelevante(rot, data, d, hoje) {
   if (!data || data >= hoje || rot === 'Diligência' || data < somaDias(hoje, -15)) return false;
-  if (/laudo/i.test(rot)) return FASES_LAUDO_PENDENTE.includes(d.fase);
+  if (/laudo/i.test(rot)) return laudoPendente(d);
   if (/Esclarecimentos/.test(rot)) return d.fase === 'Respondendo quesitos suplementares';
   return true;
 }
 export function proximaData(d, hoje = hojeIso()) {
-  const datas = [['Diligência', d.dataDiligencia], ['Laudo', d.prazoLaudo], ['Manifestação', d.prazoManifestacao], ['Esclarecimentos', d.prazoEsclarecimentos]];
+  const datas = [['Diligência', d.dataDiligencia], ...(laudoPendente(d) ? [['Laudo', d.prazoLaudo]] : []), ['Manifestação', d.prazoManifestacao], ['Esclarecimentos', d.prazoEsclarecimentos]];
   // prazos com contagem: ficam até serem marcados como cumpridos (vencidos não somem)
   const abertos = prazosDoCaso(d).filter((p) => !p.feito && p.vence).map((p) => [p.oque ? `Prazo: ${p.oque.slice(0, 40)}` : 'Prazo', p.vence]);
   const venc = [...datas.filter(([r, x]) => vencidoRelevante(r, x, d, hoje)), ...abertos.filter(([, x]) => x < hoje)].sort((a, b) => a[1].localeCompare(b[1]));
@@ -78,6 +80,7 @@ function compromissos(casos) {
     }
     if (['Concluído', 'Arquivado'].includes(d.fase)) continue;
     for (const [rot, data, hora] of [['Diligência', d.dataDiligencia, d.horaDiligencia], ['Prazo do laudo', d.prazoLaudo], ['Manifestação', d.prazoManifestacao], ['Esclarecimentos', d.prazoEsclarecimentos]]) {
+      if (rot === 'Prazo do laudo' && !laudoPendente(d)) continue;
       if (data && data >= hoje && data <= lim) out.push({ c, rot, data, hora });
       else if (vencidoRelevante(rot, data, d, hoje)) out.push({ c, rot, data, hora, vencido: true });
     }

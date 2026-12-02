@@ -128,7 +128,7 @@ REGRAS
 - Agentes: os avaliados no caso, com o código e o resultado de cada época (até 05/03/1997 e a partir de 06/03/1997), como o laudo concluiu; o que depender da entrevista fica "A confirmar".
 - Roteiro de entrevista: perguntas objetivas que faltaram ou foram decisivas no caso (tempos, ciclos, fontes, mudanças de equipamento, jornada).
 - Documentos a pedir: os que fizeram falta ou foram úteis.
-- palavrasChave: termos que identificam a profissão no cargo ou nas atividades (ex.: padeiro, panificação, forneiro).
+- palavrasChave: termos PRÓPRIOS desta profissão no cargo ou nas atividades (ex.: padeiro, panificação, forneiro). Nunca uma palavra genérica sozinha (motorista, operador, auxiliar, ajudante, técnico, servente, encarregado): use-a junto do que a distingue (ex.: "motorista de ônibus", "cobrador", "carreteiro", "operador de empilhadeira").
 - Textos objetivos: fundamentação de cada agente com até 600 caracteres; profissiografia com até 800.
 - JSON válido: dentro dos textos, NUNCA use aspas duplas (") – use aspas simples ou « »; sem comentários nem vírgula sobrando.
 
@@ -183,6 +183,15 @@ export function lerJsonProfissao(t) {
   if (!v(o.nome)) throw new Error('A ficha veio sem o nome da profissão.');
   return o;
 }
+// palavras-chave genéricas demais: sozinhas, puxam a profissão para casos que não são dela
+export const PALAVRAS_GENERICAS = ['motorista', 'operador', 'operadora', 'auxiliar', 'ajudante', 'tecnico', 'técnico', 'servente', 'encarregado', 'trabalhador', 'empregado', 'funcionario', 'funcionário', 'servidor', 'assistente', 'atendente', 'profissional', 'colaborador', 'prestador'];
+export function palavrasGenericas(palavrasChave) {
+  const lst = (Array.isArray(palavrasChave) ? palavrasChave : String(palavrasChave || '').split(/[,;|]/)).map((x) => x.trim()).filter(Boolean);
+  const gen = new Set(PALAVRAS_GENERICAS.map((w) => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()));
+  return lst.filter((w) => gen.has(w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()));
+}
+export const avisoPalavrasGenericas = (pc) => { const g = palavrasGenericas(pc); return g.length ? `Palavra-chave genérica: ${g.map((w) => `"${w}"`).join(', ')}. Sozinha, ela faz esta profissão aparecer em casos de outras profissões. Troque por termos próprios (ex.: "motorista de ônibus", "cobrador", "carreteiro").` : ''; };
+
 export async function salvarProfissao(o, caseId = '') {
   const existente = (await ativos('profissao')).find((r) => v(r.data.nome).toLowerCase() === v(o.nome).toLowerCase());
   const dados = { ...o, roteiro: lista(o.roteiro).join('\n'), documentos: lista(o.documentos).join('\n'), palavrasChave: Array.isArray(o.palavrasChave) ? o.palavrasChave.join(', ') : v(o.palavrasChave), origemCaso: caseId, em: new Date().toISOString() };

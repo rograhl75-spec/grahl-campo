@@ -16,7 +16,7 @@ import { BotaoClaudeDireto, anexosDosAutos, ModoManual } from './ClaudeDireto.js
 import { temClaude } from '../claudeApi.js';
 import { documentoDoClaude, peticaoDoClaude, temConteudo } from '../docx/claudeDoc.js';
 import { avisoConferencia } from '../conferenciaTexto.js';
-import { incluirVeiculoNaBase, incluirPostoNaBase, promptProfissao, lerJsonProfissao, salvarProfissao, profissaoExistente, RE_MOTORISTA } from '../basesUsuario.js';
+import { incluirVeiculoNaBase, incluirPostoNaBase, promptProfissao, lerJsonProfissao, salvarProfissao, avisoPalavrasGenericas, profissaoExistente, RE_MOTORISTA } from '../basesUsuario.js';
 import { importarWordDoLaudo } from '../docx/importarWord.js';
 import { ultimaRedacao, guardarRedacao, desfazerRedacao, promptAplicarCorrecoes, lerTrocas, aplicarTrocas, redacoesDoCaso, restaurarVersao, guardarAuditoria, lerAuditoria, slugDoc, guardarWordFinal, wordsFinais, wordFinalDesatualizado } from '../redacao.js';
 import { textoDoCaso } from '../aiimport.js';
@@ -648,7 +648,7 @@ function LevarParaBase({ rec }) {
       <p class="dica"><b>Ficha da profissão</b> – o Claude monta a ficha genérica (sem nomes do caso) com CBO, profissiografia, agentes por época, roteiro de entrevista e documentos; ela passa a aparecer em Bases técnicas → Profissões e nos próximos casos.</p>
       <BotaoClaudeDireto rotulo="Criar a ficha da profissão com o Claude" sec maxTokens={64000}
         instrucao={async () => { gravarTudoAgora(); const red = await ultimaRedacao(rec.id); return promptProfissao(await textoDoCaso(rec.id), red?.data?.md || ''); }}
-        onResposta={async (t, r0) => { let o; try { o = lerJsonProfissao(t); } catch (e) { throw new Error(r0?.cortada ? 'A resposta do Claude foi cortada pelo limite de tamanho. Tente de novo.' : e.message); } if (await profissaoExistente(o.nome) && !(await confirmar(`Já existe a ficha "${o.nome}" em Bases técnicas → Profissões. Substituir pela nova (${(o.agentes || []).length} agente(s))?`, { ok: 'Substituir' }))) return 'Ficha não salva: a existente foi mantida.'; const r = await salvarProfissao(o, rec.id); avisarAlteracao(); return `Ficha "${o.nome}" ${r.atualizada ? 'atualizada' : 'criada'} em Bases técnicas → Profissões (${(o.agentes || []).length} agente(s)). Revise antes de usar.`; }} />
+        onResposta={async (t, r0) => { let o; try { o = lerJsonProfissao(t); } catch (e) { throw new Error(r0?.cortada ? 'A resposta do Claude foi cortada pelo limite de tamanho. Tente de novo.' : e.message); } if (await profissaoExistente(o.nome) && !(await confirmar(`Já existe a ficha "${o.nome}" em Bases técnicas → Profissões. Substituir pela nova (${(o.agentes || []).length} agente(s))?`, { ok: 'Substituir' }))) return 'Ficha não salva: a existente foi mantida.'; const r = await salvarProfissao(o, rec.id); avisarAlteracao(); return `Ficha "${o.nome}" ${r.atualizada ? 'atualizada' : 'criada'} em Bases técnicas → Profissões (${(o.agentes || []).length} agente(s)). Revise antes de usar.${avisoPalavrasGenericas(o.palavrasChave) ? ` ATENÇÃO – ${avisoPalavrasGenericas(o.palavrasChave)}` : ''}`; }} />
       <p class="dica"><b>Notas normativas</b> – as interpretações que você aplica (faixas, critérios) ficam em <a href="#/paradigmas/notas">Bases técnicas → Notas do signatário</a> e vão ao Claude em toda redação.</p>
       {msg && <p class="ok-msg">{msg}</p>}
     </div>

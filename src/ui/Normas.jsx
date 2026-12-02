@@ -13,6 +13,7 @@ import { guardarAnexo } from '../paradigmas.js';
 import { obterAnexo } from '../sync.js';
 import { PROMPT_LAUDO_POSTOS, lerJsonPostos, incluirPostosDoLaudo } from '../postosBase.js';
 import { avisarAlteracao } from '../sync.js';
+import { palavrasGenericas, avisoPalavrasGenericas } from '../basesUsuario.js';
 import { entradasDasNotas, CAMPOS_NOTA, incluirNotasSugeridas, CAMPOS_PROFISSAO, CAMPOS_POSTO_MEDIDO, NOTAS_SUGERIDAS, promptProfissaoDescricao, lerJsonProfissao, salvarProfissao, profissaoExistente } from '../basesUsuario.js';
 import { updateFields } from '../db.js';
 import { confirmar } from './dialogo.jsx';
@@ -67,8 +68,8 @@ export function ProfissoesBanco() {
       <p class="dica">Fichas criadas a partir dos seus casos (Laudo → "Levar para a base técnica" → "Criar a ficha da profissão"). Entram no cadastro do caso, no "Carregar agentes" da etapa 1 e na instrução do Claude, junto com o banco fixo abaixo. Os agentes vêm da ficha gerada; para refazê-los, gere a ficha de novo a partir de um caso.</p>
       <CriarProfissaoClaude />
       <RecordList kind="profissao" caseId={null} campos={CAMPOS_PROFISSAO} titulo="" novo="Adicionar profissão" compacto
-        resumo={(r) => [r.data.nome, r.data.cbo && `CBO ${r.data.cbo}`, `${(r.data.agentes || []).length} agente(s)`].filter(Boolean).join(' · ')}
-        extra={(r) => <AgentesProfissao r={r} />} />
+        resumo={(r) => [r.data.nome, r.data.cbo && `CBO ${r.data.cbo}`, `${(r.data.agentes || []).length} agente(s)`, palavrasGenericas(r.data.palavrasChave).length && '⚠ palavra-chave genérica'].filter(Boolean).join(' · ')}
+        extra={(r) => <>{avisoPalavrasGenericas(r.data.palavrasChave) && <p class="aviso-txt">⚠ {avisoPalavrasGenericas(r.data.palavrasChave)}</p>}<AgentesProfissao r={r} /></>} />
     </section>
     <section class="bloco largo">
       <h3>Banco de profissões</h3>
@@ -235,7 +236,8 @@ function CriarProfissaoClaude() {
           const o = lerJsonProfissao(t);
           if (await profissaoExistente(o.nome) && !(await confirmar(`Já existe a ficha "${o.nome}". Substituir pela nova (${(o.agentes || []).length} agente(s))?`, { ok: 'Substituir' }))) return 'Ficha não salva: a existente foi mantida.';
           await salvarProfissao(o); avisarAlteracao(); setDesc('');
-          return `Ficha "${o.nome}" criada com ${(o.agentes || []).length} agente(s). Confira abaixo, na lista.`;
+          const av = avisoPalavrasGenericas(o.palavrasChave);
+          return `Ficha "${o.nome}" criada com ${(o.agentes || []).length} agente(s). Confira abaixo, na lista.${av ? ` ATENÇÃO – ${av}` : ''}`;
         }} />}
     </details>
   );

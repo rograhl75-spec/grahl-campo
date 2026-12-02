@@ -27,7 +27,7 @@ import { dataBR } from '../docx/reports.js';
 import { guardarAnexo, guardarAnexoSemRepetir, LIMITE_NUVEM } from '../paradigmas.js';
 import { obterAnexo } from '../sync.js';
 import { DESC_APENDICE, DESC_ANEXO_DOC, LETRAS, tituloSugerido } from '../apendices.js';
-import { lerAnotacao, promptAnotacoes, promptRelatoriosMedicao } from '../notas.js';
+import { lerAnotacao, promptAnotacoes, promptRelatoriosMedicao, certificadosSemIncerteza, salvarIncertezas } from '../notas.js';
 import { montarPromptPergunta, marcasNoTexto } from '../gravacaoPergunta.js';
 import { lerJsonIA, aplicarIA, faseAvanca, promptRevisaoCampo } from '../aiimport.js';
 import { pendenciasDoCaso } from '../pendencias.js';
@@ -844,7 +844,13 @@ function LerMedicoesDosRelatorios({ rec, lista }) {
       )}
       <BotaoClaudeDireto rotulo={`Ler as medições destes ${lista.length} relatório(s) com o Claude`} sec={nMed > 0}
         instrucao={() => promptRelatoriosMedicao(rec)}
-        anexos={async () => Promise.all(lista.map(async (r) => ({ blob: await obterAnexo(r.id), nome: r.data.titulo || r.data.nome, mime: r.data.mime || 'application/pdf' })))}
+        anexos={async () => [
+          ...(await Promise.all(lista.map(async (r) => ({ blob: await obterAnexo(r.id), nome: r.data.titulo || r.data.nome, mime: r.data.mime || 'application/pdf' })))),
+          // certificados sem a incerteza no cadastro: o Claude lê a incerteza expandida junto (se o PDF não abrir, segue sem ele)
+          ...(await Promise.all((await certificadosSemIncerteza()).map(async (e) => {
+            try { return { blob: await obterAnexo(e.anexo.id), nome: e.nomeArquivo, mime: e.anexo.data.mime || 'application/pdf' }; } catch { return null; }
+          }))).filter(Boolean),
+        ]}
         onResposta={async (t) => {
           const dadosIA = lerJsonIA(t);
           const r = await aplicarIA(rec.id, dadosIA, { substituir: false, criarPeriodos: false, atualizarMedicoes: true });
@@ -853,8 +859,9 @@ function LerMedicoesDosRelatorios({ rec, lista }) {
           try { const b = t.match(/```(?:json)?\s*([\s\S]*?)```/i); const j = b ? b[1] : t; alertas = (JSON.parse(j.slice(j.indexOf('{'), j.lastIndexOf('}') + 1)).alertas || []).map(String).filter(Boolean); } catch { alertas = []; }
           alertas = [...alertas, ...(dadosIA.alertasCalibracao || [])];
           await updateFields(rec.id, { alertasRelatorios: alertas.join('\n') });
+          const nInc = await salvarIncertezas(t);
           avisarAlteracao();
-          return `${alertas.length ? `ATENÇÃO – ${alertas.length} discrepância(s) entre os relatórios e a vistoria (abaixo). ` : ''}${r.medicoes} medição(ões) nova(s)${r.medicoesAtualizadas ? ` e ${r.medicoesAtualizadas} atualizada(s) pela nova leitura` : ''}${r.postos ? ` em ${r.postos} posto(s)` : ''}. Confira em 2. Campo → Postos / atividades e marque, em cada posto, os vínculos que ele representa.`;
+          return `${nInc ? `Incerteza do certificado gravada em ${nInc} equipamento(s) (Configurações → Equipamentos). ` : ''}${alertas.length ? `ATENÇÃO – ${alertas.length} discrepância(s) entre os relatórios e a vistoria (abaixo). ` : ''}${r.medicoes} medição(ões) nova(s)${r.medicoesAtualizadas ? ` e ${r.medicoesAtualizadas} atualizada(s) pela nova leitura` : ''}${r.postos ? ` em ${r.postos} posto(s)` : ''}. Confira em 2. Campo → Postos / atividades e marque, em cada posto, os vínculos que ele representa.`;
         }} />
     </div>
   );

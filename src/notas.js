@@ -139,6 +139,34 @@ ${fotos.map((f, i) => `- Foto ${i + 1}: ${f.data.legenda || '(sem legenda)'}`).j
   return L.join('\n\n');
 }
 
+// Equipamentos com o PDF do certificado anexado e sem a incerteza no cadastro: o PDF vai junto na leitura dos relatórios
+export async function certificadosSemIncerteza() {
+  const { db } = await import('./db.js');
+  const equips = (await db.records.where('kind').equals('equip').toArray()).filter((e) => !e.deleted && e.data.certificadoAnexoId && !String(e.data.incerteza || '').trim());
+  const out = [];
+  for (const e of equips) {
+    const a = await db.records.get(e.data.certificadoAnexoId);
+    if (a && !a.deleted) out.push({ ...e, anexo: a, nomeArquivo: `Certificado ${e.data.modelo || e.data.nome} ${e.data.serie || ''}`.trim() });
+  }
+  return out;
+}
+
+// incertezas devolvidas pelo Claude → cadastro do equipamento, pelo nº de série (só preenche campo vazio)
+export async function salvarIncertezas(texto) {
+  let lista = [];
+  try { const b = texto.match(/```(?:json)?\s*([\s\S]*?)```/i); const j = b ? b[1] : texto; lista = JSON.parse(j.slice(j.indexOf('{'), j.lastIndexOf('}') + 1)).incertezas || []; } catch { return 0; }
+  const { db, updateFields } = await import('./db.js');
+  const equips = (await db.records.where('kind').equals('equip').toArray()).filter((e) => !e.deleted);
+  const so = (x) => String(x || '').replace(/\W/g, '').toUpperCase();
+  let n = 0;
+  for (const it of Array.isArray(lista) ? lista : []) {
+    const e = equips.find((q) => so(q.data.serie) && so(q.data.serie) === so(it?.serie));
+    const inc = String(it?.incerteza || '').trim();
+    if (e && inc && !String(e.data.incerteza || '').trim()) { await updateFields(e.id, { incerteza: inc }); n += 1; }
+  }
+  return n;
+}
+
 // Relatórios exportados dos medidores (DoseMax, AxPro, iTemp…) já anexados como apêndices → medições do caso.
 // Os apêndices só juntam as páginas ao laudo; os números do laudo vêm das medições cadastradas nos postos.
 export async function promptRelatoriosMedicao(caso) {
@@ -154,7 +182,7 @@ export async function promptRelatoriosMedicao(caso) {
 - Vibração de corpo inteiro: "aren" = AREN do relatório (aceleração resultante de exposição normalizada; se só houver AREP, use-o), "vdv" = VDVR do relatório (pode aparecer como "VDVR", "VDV R", "VDVexp resultante" ou "VDV da exposição"; se só houver VDV por eixo, use o do eixo dominante) – NUNCA deixe "vdv" vazio se o relatório trouxer qualquer um desses valores. "eixo" dominante, "tempoAmostragem", "tempoExposicao" (a jornada configurada no relatório, ex.: "12:00:00"), "veiculo" (se constar), "dataMedicao", "horaInicio", "horaFim" e "equipamento".
 - Ruído com tabela por intervalo (ID, hora, Lavg ou Leq do intervalo, LMax): transcreva TODOS os intervalos, na ordem, em "intervalos": [[lavg, lmax], …] (números com ponto) e, em "duracaoIntervalo", a duração de cada um em segundos (ex.: 15). "tempoAmostragem" como está no relatório (ex.: "00:13:30"). O app identifica o tom do calibrador gravado no 1º ou no último intervalo e o tira do cálculo: não o exclua você nem altere os resultados do relatório.
 - Em cada medição, "relatorio" = o nome do arquivo de onde ela saiu (como na lista de anexos).
-- Em "obs", só o que for útil ao laudo (outros resultados por eixo, classificação do aparelho). Não escreva dúvidas nem "pontos a verificar" na medição.
+- Em "obs", registre o que o laudo e a auditoria precisam e que só está no relatório (sem repetir os campos acima): vibração – aren, VDV e fator de crista de CADA eixo (x, y, z), o maior pico com o eixo e o horário, se constar, e se há trechos com fator de crista acima de 9; ruído – Lmax e Lpico com o horário, se constar, o nível de critério, o nível limiar, a taxa de troca e o circuito de resposta configurados; em ambos, se o relatório traz gráfico do histórico no tempo ("relatório com gráfico do histórico"). Não escreva dúvidas nem "pontos a verificar" na medição.
 - DISCREPÂNCIAS: compare cada relatório com os dados da vistoria abaixo e liste em "alertas" (lista de frases curtas, fora de "postos") só o que não bate e precisa de correção:
   • data da medição diferente da data da vistoria (ex.: "Data no cabeçalho 29/09/2025 × medição e vistoria em 29/09/2026");
   • jornada / tempo de exposição configurado no relatório diferente do TEMPO DE CONDUÇÃO informado abaixo (ex.: "Relatório de vibração: 15 h configuradas; tempo de condução do caso: 12 h – refaça o relatório com 12 h");
@@ -176,8 +204,11 @@ export async function promptRelatoriosMedicao(caso) {
   // equipamentos cadastrados (com certificado): o relatório sem certificado usa estes
   const { db } = await import('./db.js');
   const equips = (await db.records.where('kind').equals('equip').toArray()).filter((e) => !e.deleted);
-  if (equips.length) L.push(`EQUIPAMENTOS CADASTRADOS (valem os certificados daqui): ${equips.map((e) => `${e.data.nome} ${e.data.modelo || ''}, série ${e.data.serie || '?'}, certificado ${e.data.certificado || '?'} de ${e.data.dataCalibracao || '?'}`).join('; ')}`);
+  if (equips.length) L.push(`EQUIPAMENTOS CADASTRADOS (valem os certificados daqui): ${equips.map((e) => `${e.data.nome} ${e.data.modelo || ''}, série ${e.data.serie || '?'}, certificado ${e.data.certificado || '?'} de ${e.data.dataCalibracao || '?'}${e.data.incerteza ? `, incerteza ${e.data.incerteza}` : ''}`).join('; ')}`);
+  const certs = await certificadosSemIncerteza();
+  if (certs.length) L.push(`CERTIFICADOS DE CALIBRAÇÃO ANEXADOS (sem a incerteza no cadastro): ${certs.map((e) => `"${e.nomeArquivo}" = ${e.data.nome} ${e.data.modelo || ''}, série ${e.data.serie || '?'}`).join('; ')}.
+Leia em cada certificado a INCERTEZA EXPANDIDA (k = 2) das grandezas usadas no laudo – dosímetro: ponderação A, sistema detector e linearidade (em dB); medidor de vibração: ponderações Wd/Wk (corpo inteiro) e Wh (mãos e braços), em %; IBUTG: sensores de globo, bulbo seco e bulbo úmido (em °C) – e devolva, no nível de cima do JSON, "incertezas": [{"serie": "", "incerteza": ""}], com a maior incerteza primeiro e o detalhe depois de " – " (ex.: "±0,3 dB (k = 2) – ponderação A e sistema detector; linearidade ±0,2 dB"; "até 3,0 % (k = 2) – VCI: até 3,0 %, Wd/Wk; VMB: até 2,0 %, Wh"). Certificado não é medição.`);
   L.push(FORMATO_DILIGENCIA);
-  L.push('Acrescente ao JSON, no nível de cima, "alertas": [] com as discrepâncias encontradas.');
+  L.push(`Acrescente ao JSON, no nível de cima, "alertas": [] com as discrepâncias encontradas${certs.length ? ' e "incertezas": [] com as incertezas dos certificados' : ''}.`);
   return L.join('\n\n');
 }

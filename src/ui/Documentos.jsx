@@ -1046,11 +1046,18 @@ function LaudoEntregue({ rec }) {
   const extra = c.tipoAtuacao === 'Extrajudicial';
   const registrar = async () => {
     // antes de registrar a entrega: trechos em amarelo no último texto e pendências do app
+    // laudo redigido (texto do Claude ou Word importado): só contam os trechos em amarelo desse texto – as pendências
+    // da lista do app alimentam o modelo do app e o roteiro de campo, não o texto entregue. Sem texto guardado, o
+    // documento é o modelo do app e contam as pendências da lista.
     const red = await ultimaRedacao(rec.id);
-    const amarelos = ((red?.data?.md || '').match(/\[\[/g) || []).length;
-    const { pendenciasDoCaso } = await import('../pendencias.js');
-    const pend = (await pendenciasDoCaso(rec.id).catch(() => [])).filter((p) => !p.respondido && p.tipo !== 'aviso').length;
-    if ((amarelos || pend) && !(await confirmar(`Ainda há ${[amarelos && `${amarelos} trecho(s) em amarelo no último texto`, pend && `${pend} pendência(s) no app`].filter(Boolean).join(' e ')}. Registrar a entrega mesmo assim?`, { ok: 'Registrar mesmo assim' }))) return;
+    const md = red?.data?.md || '';
+    const amarelos = (md.match(/\[\[/g) || []).length;
+    let pend = 0;
+    if (!md.trim()) {
+      const { pendenciasDoCaso } = await import('../pendencias.js');
+      pend = (await pendenciasDoCaso(rec.id).catch(() => [])).filter((p) => !p.respondido && p.tipo !== 'aviso').length;
+    }
+    if ((amarelos || pend) && !(await confirmar(`Ainda há ${amarelos ? `${amarelos} trecho(s) em amarelo no texto do laudo` : `${pend} pendência(s) que sairiam em amarelo no documento`}. Registrar a entrega mesmo assim?`, { ok: 'Registrar mesmo assim' }))) return;
     const hoje = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     // assistente técnico: o protocolo é do parecer (laudoData/laudoRefPerito são do laudo do perito)
     if (ehAssistenteTecnico(c)) await updateFields(rec.id, { parecerAtData: c.parecerAtData || hoje, dataEmissao: c.dataEmissao || c.parecerAtData || hoje, fase: 'Aguardando manifestação / esclarecimentos' });

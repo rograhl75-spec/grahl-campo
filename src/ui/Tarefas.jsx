@@ -5,8 +5,14 @@ import { listaTarefas, ouvirTarefas, dispensarTarefa, emAndamentoClaude } from '
 
 const tempo = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`; };
 
+const CHAVE_MIN = 'campo-tarefas-minimizado';
+const lerMin = () => { try { return localStorage.getItem(CHAVE_MIN) === '1'; } catch { return false; } };
+
 export function PainelTarefas() {
   const [, setN] = useState(0);
+  // painel recolhido num selo pequeno (fica lembrado): não cobre a tela enquanto se trabalha em outro caso
+  const [min, setMin] = useState(lerMin);
+  const minimizar = (v) => { setMin(v); try { localStorage.setItem(CHAVE_MIN, v ? '1' : '0'); } catch { /* ignora */ } };
   useEffect(() => ouvirTarefas(() => setN((n) => n + 1)), []);
   // relógio das tarefas em andamento
   const andamento = emAndamentoClaude();
@@ -36,9 +42,17 @@ export function PainelTarefas() {
           {t.link && location.hash !== t.link && <a class="tarefa-link" href={t.link} onClick={() => dispensarTarefa(t.id)}>{t.caseId ? "Abrir o caso" : "Voltar à tela do envio"}</a>}
         </div>
       ))}
-      {andamento.length > 0 && (
+      {andamento.length > 0 && min && (
+        <button type="button" class="tarefa-selo" onClick={() => minimizar(false)} aria-label="Mostrar as tarefas do Claude">
+          <span class="tarefa-giro" aria-hidden="true" /> Claude trabalhando ({andamento.length})
+        </button>
+      )}
+      {andamento.length > 0 && !min && (
         <div class="tarefa-andamento">
-          <b><span class="tarefa-giro" aria-hidden="true" /> Claude trabalhando ({andamento.length})</b>
+          <div class="tarefa-aviso-topo">
+            <b><span class="tarefa-giro" aria-hidden="true" /> Claude trabalhando ({andamento.length})</b>
+            <button type="button" class="tarefa-fechar" aria-label="Minimizar" title="Minimizar" onClick={() => minimizar(true)}>–</button>
+          </div>
           {andamento.map((t) => (
             <div class="tarefa-item" key={t.id}>
               <a href={t.link || '#/'}>{[t.caso, t.titulo].filter(Boolean).join(' – ')}</a>

@@ -27,6 +27,15 @@ function segmentos(r, cortes = CORTES) {
   return out;
 }
 
+// trecho do vínculo que o posto representa ("a partir de" / "até"; em branco = o vínculo inteiro)
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+function faixaDoPosto(ps) {
+  const de = ISO.test(v(ps?.data.desde)) ? v(ps.data.desde) : ''; const ate = ISO.test(v(ps?.data.ate)) ? v(ps.data.ate) : '';
+  return de || ate ? { de, ate } : null;
+}
+const naFaixa = (f, a, b) => !f || ((!f.de || b >= f.de) && (!f.ate || a <= f.ate));
+const cortesDaFaixa = (f) => (f ? [f.de && dia(f.de, -1), f.ate].filter(Boolean) : []);
+
 // valores de ruído e VCI do vínculo: paradigma (normalizado para T) ou medição do posto que o representa
 export function valores(r, dados) {
   const tc = tempoConducao(r, dados);
@@ -48,7 +57,9 @@ export function valores(r, dados) {
     // NEN do relatório do dosímetro (já normalizado pelo aparelho): usado como está
     out.nen = isFinite(num(mr.data.nen)) ? num(mr.data.nen) : isFinite(T) ? nen(lv, `${T}h`, out.q) : nen(lv, mr.data.jornada, out.q);
     if (!isFinite(num(mr.data.lavg)) && isFinite(lv)) out.lavgPelaDose = true;
-    out.fonteR = nomeCurto(dados.postos.find((p) => p.id === mr.data.postoId)?.data.nome);
+    const ps = dados.postos.find((p) => p.id === mr.data.postoId);
+    out.fonteR = nomeCurto(ps?.data.nome);
+    out.faixaR = faixaDoPosto(ps);
   }
   if (pv) {
     // arep = aceleração do período amostrado → A(T) = arep·√(T/8); sem arep, o aren do laudo já está
@@ -58,7 +69,9 @@ export function valores(r, dados) {
     out.fonteV = `paradigma ${pv.data.codigo}`;
   } else if (mv) {
     out.aren = num(mv.data.aren); out.vdv = num(mv.data.vdv); // valores já normalizados para a exposição diária
-    out.fonteV = nomeCurto(dados.postos.find((p) => p.id === mv.data.postoId)?.data.nome);
+    const ps = dados.postos.find((p) => p.id === mv.data.postoId);
+    out.fonteV = nomeCurto(ps?.data.nome);
+    out.faixaV = faixaDoPosto(ps);
   }
   return out;
 }
@@ -124,7 +137,8 @@ export function avaliarPeriodos(dados) {
     const temVib = !semVib && (isFinite(val.aren) || !!r.data.paradigmaVibracao || motorista || tratorista);
     // troca por veículo sem similar medido: a partir da data, só a penosidade (o posto não representa esse trecho)
     const soPen = /^\d{4}-\d{2}-\d{2}$/.test(r.data.soPenosidadeDesde || '') && r.data.soPenosidadeDesde > (r.data.inicio || '') ? r.data.soPenosidadeDesde : '';
-    const cortes = [...new Set([...CORTES.filter((c) => (c !== '2003-11-18' || temRuido) && (c !== '2014-08-13' || temVib)), ...cortesDosAgentes(agentes, idx), ...(soPen ? [dia(soPen, -1)] : [])])].sort();
+    const cortes = [...new Set([...CORTES.filter((c) => (c !== '2003-11-18' || temRuido) && (c !== '2014-08-13' || temVib)), ...cortesDosAgentes(agentes, idx), ...(soPen ? [dia(soPen, -1)] : []),
+      ...cortesDaFaixa(val.faixaR), ...cortesDaFaixa(val.faixaV)])].sort();
     const { segs: partes, excluidos } = recortarAfastamentos(segmentos(r, cortes), lerAfastamentos(r.data.afastamentos));
     const segs = partes.map(([a, b]) => {
       const itens = []; let algum = false; let dadosOk = false;
@@ -143,7 +157,8 @@ export function avaliarPeriodos(dados) {
         // trecho com o veículo sem similar: ruído e vibração não avaliados; a penosidade segue a matriz do vínculo
         dadosOk = true;
         itens.push({ t: 'Ruído e VCI: não avaliados – veículo sem similar medido (somente penosidade)', cod: '', sup: false });
-      } else if (isFinite(val.lavg)) {
+      } else if (isFinite(val.lavg) && naFaixa(val.faixaR, a, b)) {
+        // só no trecho do vínculo que o posto medido representa (antes ou depois, a atividade era outra)
         dadosOk = true;
         const [crit, lim, cod] = b <= '1997-03-05' ? ['Lavg', 80, '1.1.6'] : b <= '2003-11-18' ? ['Lavg', 90, '2.0.1'] : ['NEN', 85, '2.0.1'];
         const x = crit === 'Lavg' ? val.lavg : val.nen;
@@ -164,7 +179,7 @@ export function avaliarPeriodos(dados) {
         dadosOk = true;
         itens.push({ t: 'VCI: [[informe o tempo diário de condução do vínculo para normalizar a vibração do paradigma]]', cod: '2.0.2', sup: false, pendente: true });
       }
-      if (isFinite(val.aren) && !(soPen && a >= soPen)) {
+      if (isFinite(val.aren) && !(soPen && a >= soPen) && naFaixa(val.faixaV, a, b)) {
         dadosOk = true;
         const vdv = isFinite(val.vdv) ? `; VDVR ${fmt(val.vdv, 2)}` : '';
         if (b <= '1997-03-05') itens.push({ t: `VCI: aren ${fmt(val.aren, 2)} m/s²${vdv} – cód. 1.1.5 (Dec. 53.831/64) e 1.1.4 (Dec. 83.080/79): perfuratrizes e marteletes pneumáticos`, cod: '1.1.5', sup: false });

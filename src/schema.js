@@ -332,6 +332,9 @@ export const CAMPOS_DILIGENCIA = [
 export const CAMPOS_POSTO = [
   ['nome', 'Posto / setor / função avaliada', 'text'],
   ['descricao', 'Descrição da atividade observada', 'area'],
+  // trecho do vínculo que o posto representa (atividade diferente antes ou depois): em branco = o vínculo inteiro
+  ['desde', 'Representa o vínculo a partir de (só se não for o vínculo inteiro)', 'date'],
+  ['ate', 'Representa o vínculo até (só se não for o vínculo inteiro)', 'date'],
   // veículo avaliado (motorista): sem o CRLV, os dados vêm da consulta pública da placa (Sinesp Cidadão), com a data
   ['placa', 'Placa do veículo avaliado (motorista / operador)', 'text'],
   ['veiculoAvaliado', 'Veículo avaliado – marca, modelo, ano e fonte (CRLV, ou "consulta da placa no Sinesp Cidadão em dd/mm/aaaa")', 'text'],

@@ -695,7 +695,7 @@ export function profissiografia(d, postos, dados, { numero, base } = {}) {
     const pref = numero || base;
     d.h3(pref ? `${pref}.${i + 1}` : `${i + 1}.`, nomeCurto(x.nome));
     const linhas = [[rotPosto, x.nome], ['Descrição', x.descricao],
-      [vincs.length === 1 ? 'Vínculo representado' : 'Vínculos representados', vincs.map((r) => `${empresaCurta(r.data.empresa)} (${dataBR(r.data.inicio)} a ${r.data.fim ? dataBR(r.data.fim) : 'atual'})`).join('\n')],
+      [vincs.length === 1 ? 'Vínculo representado' : 'Vínculos representados', vincs.map((r) => `${empresaCurta(r.data.empresa)} (${dataBR(x.desde && x.desde > (r.data.inicio || '') ? x.desde : r.data.inicio)} a ${x.ate && (!r.data.fim || x.ate < r.data.fim) ? dataBR(x.ate) : r.data.fim ? dataBR(r.data.fim) : 'atual'})`).join('\n')],
       ['Medições (data e horário)', [...new Set(quando)].join('\n')],
       ['Veículo avaliado', [x.veiculoAvaliado, x.placa && `placa ${x.placa}`].filter(Boolean).join(' – ')],
       ['Informações do trabalhador', x.infoTrabalhador], ['Informações da empresa / acompanhante', x.infoEmpresa],

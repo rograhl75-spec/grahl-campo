@@ -6,7 +6,7 @@
 import { db, createRecord, updateFields } from './db.js';
 
 // dados do segurado que não passam para o caso novo
-export const CAMPOS_DO_SEGURADO = ['autorNome', 'autorCpf', 'autorNascimento', 'pppNit', 'autorRg', 'autorMae', 'autorEndereco', 'autorTelefone', 'autorEmail'];
+export const CAMPOS_DO_SEGURADO = ['autorNome', 'autorCpf', 'autorNascimento', 'pppNit', 'autorCtps', 'autorRg', 'autorMae', 'autorEndereco', 'autorTelefone', 'autorEmail'];
 
 export async function duplicarCaso(caseId, { nome = '' } = {}) {
   const caso = await db.records.get(caseId);

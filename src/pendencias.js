@@ -195,6 +195,7 @@ export async function pendenciasDoCaso(caseId) {
     });
     if (!String(c.art || '').trim() && !c.artId) txt('art', caseId, 'art', 'Nº da ART', 'Sai na capa, no item 1.4 e na assinatura do LTCAT. Ou escolha uma ART cadastrada em Configurações → ARTs (Laudo → Redigir e gerar).');
     if (!String(c.pppNit || '').trim()) txt('pppNit', caseId, 'pppNit', 'NIT do segurado', 'Campo 6 do PPP.');
+    if (!String(c.autorCtps || '').trim() && dados.periodos.some((r) => /Empregado/.test(categoriaDoVinculo(r)))) txt('autorCtps', caseId, 'autorCtps', 'CTPS do segurado (nº, série, UF)', 'Campo 9 do PPP e identificação do segurado no LTCAT. Ex.: 12345, série 00012-PR.');
     if (!String(c.pppSexo || '').trim()) {
       itens.push({ id: 'pppSexo', grupo: g, rec: caseId, campo: 'pppSexo', tipo: 'escolha', valor: '', opcoes: [{ valor: 'Masculino', rotulo: 'Masculino' }, { valor: 'Feminino', rotulo: 'Feminino' }],
         titulo: 'Sexo do segurado', explicacao: 'Campo 8 do PPP.' });

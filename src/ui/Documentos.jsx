@@ -549,7 +549,8 @@ function BotaoClaude({ rec, tipo, rotulo = 'Redigir com o Claude', soDireto = fa
         }
         return exportarParaClaude(rec.id, tipo);
       }} anexos={tipo === 'respostasPendentes' ? undefined : () => anexosDosAutos(rec.id)}
-      permitirArquivos rotuloArquivos="Anexar outros documentos (opcional)" onResposta={responder} />}
+      permitirArquivos rotuloArquivos="Anexar outros documentos (opcional)" onResposta={responder}
+      chave={`${rec.id}|claude|${cartao?.id || tipo}`} titulo={/^respostas/.test(tipo) ? 'Respostas dos quesitos' : (cartao?.titulo || 'Redação do documento')} />}
     {!soDireto && <button type="button" class="sec" onClick={copiar}>{temClaude() ? `${rotulo} (copiar para o claude.ai)` : rotulo}</button>}
     {msg && <p class="ok-msg">{msg}</p>}
   </>;

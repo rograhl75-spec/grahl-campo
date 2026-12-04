@@ -587,3 +587,25 @@ details.secao-etapa > .importar-fotos { border: 0; background: var(--cartao); bo
 .tabela-conf th, .tabela-conf td { border: 1px solid var(--linha, #ccc); padding: .25rem .35rem; vertical-align: top; }
 .tabela-conf tr.conf-div td { background: rgba(217, 130, 43, .12); }
 .tabela-conf tr.conf-falta td { background: rgba(160, 160, 160, .12); }
+
+/* Tarefas do Claude em segundo plano */
+.tarefas-painel { position: fixed; right: 16px; bottom: 16px; z-index: 40; display: flex; flex-direction: column; gap: 10px; width: min(380px, calc(100vw - 32px)); }
+.tarefa-aviso, .tarefa-andamento { background: #fff; border: 1px solid var(--borda); border-radius: 12px; box-shadow: 0 8px 28px rgba(16, 35, 70, .18); padding: 12px 14px; font-size: .92rem; }
+.tarefa-aviso { border-left: 5px solid #1E8C72; animation: tarefa-entra .25s ease-out; }
+.tarefa-aviso.falhou { border-left-color: #B3261E; }
+.tarefa-aviso-topo { display: flex; align-items: flex-start; gap: 8px; }
+.tarefa-aviso-topo b { flex: 1; color: var(--azul); }
+.tarefa-aviso.falhou .tarefa-aviso-topo b { color: #B3261E; }
+.tarefa-fechar { background: none; border: none; box-shadow: none; min-height: 0; padding: 0 4px; font-size: 1.3rem; line-height: 1; color: #64748B; cursor: pointer; }
+.tarefa-caso { font-weight: 600; margin-top: 2px; }
+.tarefa-txt { color: #34445E; margin-top: 4px; }
+.tarefa-link { display: inline-block; margin-top: 8px; font-weight: 600; }
+.tarefa-andamento { border-left: 5px solid var(--ouro); display: flex; flex-direction: column; gap: 6px; }
+.tarefa-andamento b { color: var(--azul); display: flex; align-items: center; gap: 8px; }
+.tarefa-item { display: flex; flex-direction: column; }
+.tarefa-item a { font-weight: 600; text-decoration: none; color: var(--azul); }
+.tarefa-item span, .tarefa-andamento small { color: #64748B; font-size: .82rem; }
+.tarefa-giro { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ouro); border-top-color: transparent; animation: tarefa-giro 0.9s linear infinite; }
+@keyframes tarefa-giro { to { transform: rotate(360deg); } }
+@keyframes tarefa-entra { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media print { .tarefas-painel { display: none; } }

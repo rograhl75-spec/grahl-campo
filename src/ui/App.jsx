@@ -14,6 +14,7 @@ import { iniciarBasesUsuario } from '../basesUsuario.js';
 import { ouvir as ouvirGravador, pararGravacao, recuperarGravacao } from '../gravador.js';
 import { avisarAlteracao } from '../sync.js';
 import { avisar } from './dialogo.jsx';
+import { PainelTarefas } from './Tarefas.jsx';
 
 // altura real do cabeçalho (ele quebra em 2–3 linhas no tablet em retrato): as abas fixas ficam logo abaixo
 function useAlturaTopo() {
@@ -58,6 +59,7 @@ export function App() {
       <BarraGravacao />
       <AvisoEspaco />
       <main>{tela}</main>
+      <PainelTarefas />
     </div>
   );
 }

@@ -59,3 +59,21 @@ describe('enquadramento pelas regras de cada período', () => {
     expect(p[0].campos.resAte97).toBe('Caracteriza');
   });
 });
+
+describe('CTPS do segurado', () => {
+  it('falta a CTPS de empregado: pendência; o JSON (ppp.autorCtps) preenche e ela some', async () => {
+    await db.records.put({ id: 'k1', kind: 'caso', caseId: null, ts: {}, data: { ...base } });
+    await aplicarIA('k1', lerJsonIA(JSON.stringify({ periodos: [{ empresa: 'Fazenda Teste', inicio: '01/03/1998', fim: '31/10/2002', categoriaSegurado: 'Empregado', cargo: 'Trabalhador rural' }] })));
+    expect((await pendenciasDoCaso('k1')).some((i) => i.id === 'autorCtps')).toBe(true);
+    const dados = lerJsonIA(JSON.stringify({ ppp: { autorCtps: '12345, série 00012-PR' } }));
+    expect(dados.caso.autorCtps).toBe('12345, série 00012-PR');
+    await aplicarIA('k1', dados, { criarPeriodos: false });
+    expect((await db.records.get('k1')).data.autorCtps).toBe('12345, série 00012-PR');
+    expect((await pendenciasDoCaso('k1')).some((i) => i.id === 'autorCtps')).toBe(false);
+  });
+  it('contribuinte individual não pede CTPS', async () => {
+    await db.records.put({ id: 'k2', kind: 'caso', caseId: null, ts: {}, data: { ...base } });
+    await aplicarIA('k2', lerJsonIA(JSON.stringify({ periodos: [{ empresa: 'Fulano (contribuinte individual)', inicio: '01/02/2019', fim: 'atual', categoriaSegurado: 'Contribuinte individual', cargo: 'Mecânico' }] })));
+    expect((await pendenciasDoCaso('k2')).some((i) => i.id === 'autorCtps')).toBe(false);
+  });
+});

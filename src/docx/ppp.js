@@ -107,7 +107,7 @@ export async function ppp(caseId, dadosProntos) {
     ['6 – NIT', v(c.pppNit) || '[[NIT]]'],
     ['7 – Data do nascimento', dataBR(c.autorNascimento) || '[[data]]'],
     ['8 – Sexo (F/M)', v(c.pppSexo) ? c.pppSexo[0] : '[[F/M]]'],
-    ['9 – CTPS (nº, série, UF)', dentro.some(({ r }) => /Empregado/.test(categoriaDoVinculo(r))) ? '[[CTPS]]' : 'Não se aplica (contribuinte individual)'],
+    ['9 – CTPS (nº, série, UF)', dentro.some(({ r }) => /Empregado/.test(categoriaDoVinculo(r))) ? (v(c.autorCtps) || '[[CTPS]]') : 'Não se aplica (contribuinte individual)'],
     ['10 – Data de admissão', primeiro ? dataBR(primeiro.data.inicio) : '[[data]]'],
     ['11 – Regime de revezamento', 'Não'],
     ['12 – CAT registrada', 'Não consta'],

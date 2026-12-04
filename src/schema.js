@@ -388,6 +388,7 @@ export const CAMPOS_PPP = [
   ['pppCnae', 'CNAE do emitente', 'text'],
   ['pppEndereco', 'Endereço do estabelecimento', 'text'],
   ['pppNit', 'NIT do segurado', 'text'],
+  ['autorCtps', 'CTPS do segurado (nº, série, UF)', 'text'],
   ['pppSexo', 'Sexo do segurado', 'select', ['Masculino', 'Feminino']],
   ['pppRepresentante', 'Representante legal do emitente (nome)', 'text'],
   ['pppRepresentanteNit', 'Representante legal – NIT / CPF', 'text'],

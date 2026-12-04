@@ -580,7 +580,7 @@ export async function ltcatPpp(caseId) {
   d.identificacao([['Nome / razão social', emp], ['CNPJ / CAEPF / CPF', emit.doc], ['CNAE', c.pppCnae], ['Quem emite', c.pppEmitente || '[[defina quem emite o PPP na etapa 1. Autos → Dados do caso]]'],
     ['Endereço do local avaliado', c.pppEndereco || c.vistoriaEndereco]]);
   d.h2('1.2', 'Segurado');
-  d.identificacao([['Nome', seg], ['CPF', c.autorCpf], ['NIT', c.pppNit], ['Nascimento', dataBR(c.autorNascimento)], ['Cargo / função', cargos || '[[cargo]]']]);
+  d.identificacao([['Nome', seg], ['CPF', c.autorCpf], ['NIT', c.pppNit], ['CTPS', c.autorCtps], ['Nascimento', dataBR(c.autorNascimento)], ['Cargo / função', cargos || '[[cargo]]']]);
   d.h2('1.3', 'Períodos avaliados');
   quadroVinculosLtcat(d, dados);
   d.h2('1.4', 'Responsável técnico');

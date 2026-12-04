@@ -171,6 +171,21 @@ describe('termo de declaração e autorização', () => {
   });
 });
 
+describe('empregador pessoa física (CEI)', () => {
+  it('autoriza em nome próprio; assina como empregador; sem "CPF / NIT CPF" nem "CNPJ/CAEPF CEI"', async () => {
+    await caso('s7', { tipoAtuacao: 'Extrajudicial', objeto: ['LTCAT', 'PPP'], autorNome: 'Segurado Fictício', autorCpf: '000.000.000-00', pppNit: '000.00000.00-0',
+      pppEmitente: 'Empresa (empregador)', pppEmitenteNome: 'Produtor Rural Fictício', pppEmitenteCnpj: 'CEI 00.000.00000/00', pppRepresentante: 'Produtor Rural Fictício (empregador pessoa física)', pppRepresentanteNit: 'CPF 111.111.111-11' });
+    await filho('s7v', 'periodo', 's7', { empresa: 'Produtor Rural Fictício', inicio: '1998-03-02', fim: '2002-10-31', cargo: 'Trabalhador rural', categoriaSegurado: 'Empregado', atividades: 'Granja.' });
+    await filho('s7a', 'agenteAvaliado', 's7', { nome: 'Agentes biológicos', tipo: 'Biológico', resDesde97: 'Caracteriza', codDesde97: '3.0.1' });
+    const t = await texto(await ltcatPpp('s7'));
+    expect(t).toContain('Eu, Produtor Rural Fictício, CPF 111.111.111-11, CEI 00.000.00000/00, empregador e emitente do PPP, autorizo o levantamento');
+    expect(t).toContain('Empregador – emitente do PPP');
+    expect(t).not.toContain('CPF / NIT CPF');
+    expect(t).not.toContain('CNPJ/CAEPF CEI');
+    expect(t).not.toContain('Representante legal da Produtor');
+  });
+});
+
 describe('contribuinte individual que emite o próprio PPP', () => {
   it('2.2 sem "autorização da empresa" e termo com a autorização do próprio segurado', async () => {
     await caso('s5', { tipoAtuacao: 'Extrajudicial', objeto: ['LTCAT'], autorNome: 'Dentista Fictício', autorCpf: '111.111.111-11', pppEmitente: 'Próprio segurado (contribuinte individual)', vistoriaData: '2026-11-04' });

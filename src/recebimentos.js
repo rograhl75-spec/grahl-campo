@@ -21,7 +21,16 @@ export async function salvarConfigRecebimentos(cfg) {
 export async function chamarRecebimentos(acao, dados, cfg0) {
   const cfg = cfg0 || await configRecebimentos();
   if (!cfg.url || !cfg.chave) throw new Error('Configure o endereço e a chave em Configurações → Recebimentos.');
-  const r = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ chave: cfg.chave, acao, dados }) });
+  let r;
+  try {
+    r = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ chave: cfg.chave, acao, dados }) });
+  } catch (e) {
+    // "Failed to fetch": sem internet, ou o Apps Script devolveu página sem permissão de acesso (implantação apagada ou
+    // trocada, acesso diferente de "Qualquer pessoa", erro interno do script ou cota diária do Google esgotada)
+    throw Object.assign(new Error(typeof navigator !== 'undefined' && navigator.onLine === false
+      ? 'sem internet neste momento.'
+      : 'não foi possível falar com a planilha. Confira em Configurações → Recebimentos → "Salvar e testar". Se o teste falhar: no Apps Script da "Integração Campo", veja em Execuções se houve erro e confirme que a implantação ativa tem acesso "Qualquer pessoa" e o mesmo endereço /exec salvo aqui.'), { rede: true });
+  }
   let j;
   try { j = await r.json(); } catch (e) { throw new Error('Resposta inválida do app de recebimentos (confira o endereço da implantação).'); }
   if (!j.ok) throw new Error(j.erro || 'O app de recebimentos recusou o pedido.');
@@ -98,7 +107,9 @@ export async function sincronizarRecebimentos() {
   if (!cfg.url || !cfg.chave) return null;
   const casos = (await db.records.where('kind').equals('caso').toArray()).filter(elegivelRecebimentos);
   let atualizados = 0, criados = 0, pendentes = 0, trabalhos = null;
+  const falhas = [];
   for (const c of casos) {
+   try {
     const dados = dadosTrabalho(c);
     if (c.data.recebTrbId) {
       if (c.data.recebHash === hashTrab(dados)) continue;
@@ -117,6 +128,11 @@ export async function sincronizarRecebimentos() {
     await updateFields(c.id, { recebTrbId: r.id, recebHash: hashTrab(dados) });
     trabalhos.push({ id: r.id, cliente: dados.cliente });
     criados++;
+   } catch (e) {
+     // sem conexão com a planilha: para na primeira falha (os demais casos dariam o mesmo erro)
+     if (e.rede) throw e;
+     falhas.push(`${c.data.autorNome || c.data.contratante || 'caso sem nome'}: ${e.message}`);
+   }
   }
-  return { atualizados, criados, pendentes };
+  return { atualizados, criados, pendentes, falhas };
 }

@@ -266,12 +266,15 @@ function AvisoArts({ casos }) {
 let rodadaRecebimentos = null;
 function AvisoRecebimentos() {
   const [r, setR] = useState(null);
+  const [vez, setVez] = useState(0);
   useEffect(() => {
     if (!rodadaRecebimentos) rodadaRecebimentos = sincronizarRecebimentos().catch((e) => ({ erro: e.message }));
     rodadaRecebimentos.then(setR);
-  }, []);
+  }, [vez]);
+  const deNovo = () => { rodadaRecebimentos = null; setR(null); setVez((n) => n + 1); };
   if (!r) return null;
-  if (r.erro) return <div class="evidencias alerta" role="status"><span>App de recebimentos: {r.erro} <a href="#/config/recebimentos">Configurações → Recebimentos</a></span></div>;
+  if (r.erro) return <div class="evidencias alerta" role="status"><span>App de recebimentos: {r.erro} <a href="#/config/recebimentos">Configurações → Recebimentos</a></span> <button type="button" class="mini sec" onClick={deNovo}>Tentar de novo</button></div>;
+  if (r.falhas?.length) return <div class="evidencias alerta" role="status"><span>App de recebimentos: {r.falhas.length} caso(s) não foram enviados – {r.falhas.join('; ')}</span> <button type="button" class="mini sec" onClick={deNovo}>Tentar de novo</button></div>;
   if (!r.pendentes && !r.criados) return null;
   return (
     <div class="evidencias" role="status">

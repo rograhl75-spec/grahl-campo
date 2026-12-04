@@ -615,7 +615,7 @@ function Recebimentos() {
   });
   const sincronizar = () => roda(async () => {
     const r = await sincronizarRecebimentos();
-    setMsg(r ? `✓ ${r.atualizados} trabalho(s) atualizado(s), ${r.criados} criado(s)${r.pendentes ? `; ${r.pendentes} caso(s) aguardam a sua escolha na prévia` : ''}.` : 'Configure o endereço e a chave.');
+    setMsg(r ? `${r.falhas?.length ? 'Erro em ' + r.falhas.length + ' caso(s): ' + r.falhas.join('; ') + '. Os demais: ' : '✓ '}${r.atualizados} trabalho(s) atualizado(s), ${r.criados} criado(s)${r.pendentes ? `; ${r.pendentes} caso(s) aguardam a sua escolha na prévia` : ''}.` : 'Configure o endereço e a chave.');
   });
   return (
     <div class="grade"><div class="largo">

@@ -108,12 +108,18 @@ export async function sincronizarRecebimentos() {
   const casos = (await db.records.where('kind').equals('caso').toArray()).filter(elegivelRecebimentos);
   let atualizados = 0, criados = 0, pendentes = 0, trabalhos = null;
   const falhas = [];
+  let conectou = false;
+  const chamar = async (...x) => {
+    try { const r = await chamarRecebimentos(...x); conectou = true; return r; } catch (e) { if (!e.rede) conectou = true; throw e; }
+  };
+  // "Failed to fetch" no primeiro caso: a listagem diz se a conexão está boa (então o erro é do script com este caso)
+  const conexaoBoa = async () => { try { await chamarRecebimentos('listar', null, cfg); return (conectou = true); } catch { return false; } };
   for (const c of casos) {
    try {
     const dados = dadosTrabalho(c);
     if (c.data.recebTrbId) {
       if (c.data.recebHash === hashTrab(dados)) continue;
-      await chamarRecebimentos('salvar', { ...dados, id: c.data.recebTrbId }, cfg);
+      await chamar('salvar', { ...dados, id: c.data.recebTrbId }, cfg);
       await updateFields(c.id, { recebHash: hashTrab(dados) });
       atualizados++;
       continue;
@@ -121,17 +127,18 @@ export async function sincronizarRecebimentos() {
     // caso anterior à integração: só pela prévia (pode já estar lançado à mão)
     const criadoEm = new Date(c.createdAt || 0).toISOString().slice(0, 10);
     if (!cfg.desde || criadoEm < cfg.desde || !dados.cliente) { pendentes++; continue; }
-    if (!trabalhos) trabalhos = (await chamarRecebimentos('listar', null, cfg)).trabalhos;
+    if (!trabalhos) trabalhos = (await chamar('listar', null, cfg)).trabalhos;
     if (candidatos(c, trabalhos).length) { pendentes++; continue; }
-    const r = await chamarRecebimentos('salvar', { ...dados, id: '' }, cfg);
+    const r = await chamar('salvar', { ...dados, id: '' }, cfg);
     if (r.duplicado) { pendentes++; continue; }
     await updateFields(c.id, { recebTrbId: r.id, recebHash: hashTrab(dados) });
     trabalhos.push({ id: r.id, cliente: dados.cliente });
     criados++;
    } catch (e) {
-     // sem conexão com a planilha: para na primeira falha (os demais casos dariam o mesmo erro)
-     if (e.rede) throw e;
-     falhas.push(`${c.data.autorNome || c.data.contratante || 'caso sem nome'}: ${e.message}`);
+     // sem conexão com a planilha: para na primeira falha (os demais casos dariam o mesmo erro); se outro caso já
+     // passou nesta rodada, a conexão está boa e o "Failed to fetch" é erro do script ao gravar este caso
+     if (e.rede && !conectou && !(await conexaoBoa())) throw e;
+     falhas.push(`${c.data.autorNome || c.data.contratante || 'caso sem nome'}: ${e.rede ? 'erro do Apps Script ao gravar este caso (veja Execuções no Apps Script)' : e.message}`);
    }
   }
   return { atualizados, criados, pendentes, falhas };

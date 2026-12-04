@@ -12,6 +12,8 @@ export default defineConfig({
     { name: 'versao', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: pkg.version }) }); } },
     VitePWA({
       registerType: 'prompt',
+      // registro e troca de versão em src/atualizacao.js (workbox-window), que espera todas as abas ficarem livres
+      injectRegister: false,
       includeAssets: ['logo-sm.png', 'favicon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'modelos/*.docx'],
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,png,docx,odttf,svg,woff2,json}'],

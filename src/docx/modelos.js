@@ -1048,6 +1048,13 @@ function campoAssinatura(d, nome, linhas) {
 }
 // Assinatura do emitente ao final da minuta do PPP (item 20 – representante legal), com a data de emissão do laudo.
 // Segurado que emite o próprio PPP (contribuinte individual) assina como emitente e representante legal.
+// "CPF 000…" já rotulado não ganha "CPF / NIT" de novo; "CEI 14.027…" não ganha "CNPJ/CAEPF"
+const docDoRep = (x) => (v(x) ? (/^(CPF|NIT|PIS)\b/i.test(v(x)) ? v(x) : `CPF / NIT ${v(x)}`) : '');
+const docDoEmit = (doc) => (/^(CEI|CAEPF|CNPJ|CPF)\b/i.test(doc) ? doc : `CNPJ/CAEPF ${doc}`);
+// empregador pessoa física (produtor rural, CEI/CAEPF): o representante é o próprio emitente
+const nomeSemNota = (x) => v(x).replace(/\s*\([^)]*\)\s*$/, '');
+const empregadorPf = (rep, emit) => mesmoNome(nomeSemNota(rep), emit.nome);
+
 export function assinaturaEmitentePpp(d, dados) {
   const { c } = dados;
   const seg = v(c.autorNome) || '[[segurado]]';
@@ -1055,9 +1062,10 @@ export function assinaturaEmitentePpp(d, dados) {
   const emit = emitenteDoPpp(dados);
   const rep = proprio ? seg : (v(c.pppRepresentante) || '[[representante legal]]');
   const docRep = proprio ? [v(c.autorCpf) && `CPF ${c.autorCpf}`, v(c.pppNit) && `NIT ${c.pppNit}`].filter(Boolean).join(' – ')
-    : (v(c.pppRepresentanteNit) ? `CPF / NIT ${c.pppRepresentanteNit}` : '');
+    : docDoRep(c.pppRepresentanteNit);
+  const pf = !proprio && empregadorPf(rep, emit);
   d.add(p([run(`${dados.perfil?.cidade || 'Londrina – PR'}, ${dataExtenso()}.`)], { align: 'right', before: 360, after: 0, keepNext: true }));
-  campoAssinatura(d, proprio ? seg.toUpperCase() : rep, [docRep, proprio ? 'Emitente do PPP e representante legal (itens 1 e 20)' : `Representante legal da ${emit.nome || 'emitente'} (item 20)`]);
+  campoAssinatura(d, proprio ? seg.toUpperCase() : pf ? nomeSemNota(rep) : rep, [docRep, proprio ? 'Emitente do PPP e representante legal (itens 1 e 20)' : pf ? 'Empregador – emitente do PPP (itens 1 e 20)' : `Representante legal da ${emit.nome || 'emitente'} (item 20)`]);
 }
 
 export function termoDeclaracaoAutorizacao(d, dados) {
@@ -1074,15 +1082,20 @@ export function termoDeclaracaoAutorizacao(d, dados) {
   d.texto(`Eu, ${seg}${docSeg ? `, ${docSeg}` : ''}, declaro que as informações sobre os locais de trabalho, as atividades, os equipamentos e os produtos utilizados em cada período, registradas neste laudo, prestadas por mim ou pelo acompanhante da avaliação, correspondem às atividades que exerço e são verdadeiras, e que recebi uma via deste documento.`);
   if (proprio) d.texto(`Como exerço a atividade por conta própria, autorizo o levantamento das condições ambientais de trabalho realizado${quando} pelo signatário deste laudo (art. 277, IV, *a*, da IN 128/2022) e declaro ciência do seu conteúdo.`);
   else {
-    const em = `${emit.nome || '[[emitente]]'}${emit.doc ? ` (CNPJ/CAEPF ${emit.doc})` : ''}`;
-    d.texto(`${unico ? `Na condição de representante legal da ${em}, autorizo` : `A ${em}, por seu representante legal, autoriza`} o levantamento das condições ambientais de trabalho realizado${quando} pelo signatário deste laudo, que não é empregado da empresa (art. 277, IV, *a*, da IN 128/2022), e ${unico ? 'declaro' : 'declara'} ciência do seu conteúdo.`);
+    const em = `${emit.nome || '[[emitente]]'}${emit.doc ? ` (${docDoEmit(emit.doc)})` : ''}`;
+    if (!unico && empregadorPf(rep, emit)) {
+      // empregador pessoa física: autoriza em nome próprio
+      const docR = docDoRep(c.pppRepresentanteNit).replace(/^CPF \/ NIT /, 'CPF/NIT ');
+      d.texto(`Eu, ${nomeSemNota(rep)}${docR ? `, ${docR}` : ''}${emit.doc ? `, ${docDoEmit(emit.doc)}` : ''}, empregador e emitente do PPP, autorizo o levantamento das condições ambientais de trabalho realizado${quando} pelo signatário deste laudo, que não é meu empregado (art. 277, IV, *a*, da IN 128/2022), e declaro ciência do seu conteúdo.`);
+    } else d.texto(`${unico ? `Na condição de representante legal da ${em}, autorizo` : `A ${em}, por seu representante legal, autoriza`} o levantamento das condições ambientais de trabalho realizado${quando} pelo signatário deste laudo, que não é empregado da empresa (art. 277, IV, *a*, da IN 128/2022), e ${unico ? 'declaro' : 'declara'} ciência do seu conteúdo.`);
   }
   // mesma data da emissão do laudo (a da assinatura do signatário)
   d.add(p([run(`${dados.perfil?.cidade || 'Londrina – PR'}, ${dataExtenso()}.`)], { align: 'right', before: 240, after: 0, keepNext: true }));
   if (unico) campoAssinatura(d, seg, [docSeg, proprio ? 'Segurado' : `Segurado e representante legal da ${emit.nome || 'emitente'}`]);
   else {
     campoAssinatura(d, seg, [docSeg, 'Segurado']);
-    campoAssinatura(d, rep || '[[representante legal]]', [v(c.pppRepresentanteNit) && `CPF / NIT ${c.pppRepresentanteNit}`, `Representante legal da ${emit.nome || 'emitente'}`]);
+    const pf = empregadorPf(rep, emit);
+    campoAssinatura(d, (pf ? nomeSemNota(rep) : rep) || '[[representante legal]]', [docDoRep(c.pppRepresentanteNit), pf ? 'Empregador – emitente do PPP' : `Representante legal da ${emit.nome || 'emitente'}`]);
   }
 }
 

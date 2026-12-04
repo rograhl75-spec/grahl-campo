@@ -42,10 +42,14 @@ describe('modelos sugeridos por tipo de trabalho', () => {
     expect(r).not.toContain('ltcat');
     expect(situacaoDoCaso(c)).toBe('extra-trab');
   });
-  it('extrajudicial previdenciário para o segurado: LTCAT e parecer; para a empresa, só LTCAT', () => {
-    const seg = { tipoAtuacao: 'Extrajudicial', contratadoPor: 'Trabalhador / segurado', objeto: ['LTCAT'] };
-    expect(ids(seg)).toEqual(expect.arrayContaining(['ltcat', 'parprev']));
-    expect(ids({ ...seg, contratadoPor: 'Empresa' })).not.toContain('parprev');
+  it('extrajudicial previdenciário: laudo → só LTCAT + PPP; papel "Parecer técnico extrajudicial" → só o parecer', () => {
+    const seg = { tipoAtuacao: 'Extrajudicial', papel: 'Laudo extrajudicial (contratante)', contratadoPor: 'Trabalhador / segurado', objeto: ['LTCAT'] };
+    expect(ids(seg)).toContain('ltcat');
+    expect(ids(seg)).not.toContain('parprev');
+    const par = { ...seg, papel: 'Parecer técnico extrajudicial' };
+    expect(ids(par)).toContain('parprev');
+    expect(ids(par)).not.toContain('ltcat');
+    expect(ids({ ...par, contratadoPor: 'Empresa' })).not.toContain('parprev');
     // caso antigo, sem objeto: continua previdenciário (LTCAT)
     expect(contextoLegal({ tipoAtuacao: 'Extrajudicial' }).prev).toBe(true);
   });

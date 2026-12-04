@@ -157,7 +157,7 @@ Responda SOMENTE com um bloco JSON válido, sem texto antes ou depois, neste for
   "andamento": {"fase": "A preparar | Diligência agendada | Diligência realizada | Laudo / parecer em elaboração | Aguardando manifestação / esclarecimentos | Respondendo quesitos suplementares | Concluído", "laudoRefPerito": "ID/mov. do laudo", "laudoData": "", "conclusaoLaudo": "conclusão do laudo por agente e período, com as folhas", "honorariosFixados": "", "honorariosItem": "", "dataDiligencia": "", "horaDiligencia": ""},
   "prazos": [{"oque": "o que deve ser feito (ex.: manifestar-se sobre os quesitos complementares do autor)", "ref": "mov./evento da intimação ou do despacho", "inicio": "data da leitura ou da intimação (dd/mm/aaaa)", "dias": "número de dias do prazo", "uteis": "Sim | Não"}],
   "diligencia": {"vistoriaData": "", "vistoriaInicio": "HH:MM", "vistoriaFim": "HH:MM", "vistoriaLocal": "empresa onde será / foi a vistoria", "vistoriaProprietario": "nome completo, se pessoa física sem empresa", "vistoriaVeiculo": "", "vistoriaContato": "", "vistoriaEndereco": "", "vistoriaCnpj": "", "vistoriaPresentes": "nome – função – quem representa, um por linha", "vistoriaIntimacao": "evento/mov. e data da intimação das partes sobre a data da diligência", "vistoriaCondicoes": "", "vistoriaNotas": "outras anotações da diligência e a folha do laudo onde está"},
-  "postos": [{"nome": "", "descricao": "", "placa": "placa do veículo avaliado, se houver", "veiculoAvaliado": "marca, modelo, ano e fonte (CRLV), se houver", "infoTrabalhador": "", "infoEmpresa": "", "agentes": "", "jornada": "", "epc": "", "epi": "",
+  "postos": [{"nome": "", "descricao": "", "vinculos": "V1, V2… vínculos (pela ordem cronológica dos períodos) que a medição deste posto representa", "placa": "placa do veículo avaliado, se houver", "veiculoAvaliado": "marca, modelo, ano e fonte (CRLV), se houver", "infoTrabalhador": "", "infoEmpresa": "", "agentes": "", "jornada": "", "epc": "", "epi": "",
     "medicoes": [{"agente": "Ruído | Calor (IBUTG) | Vibração de corpo inteiro (VCI) | Vibração de mãos e braços (VMB) | Agente químico | Outro", "dataMedicao": "", "horaInicio": "", "horaFim": "", "equipamento": "", "relatorio": "",
       "tempoAmostragem": "", "jornada": "", "dose": "", "lavg": "", "nen": "", "lmax": "", "calibInicial": "", "calibFinal": "", "posicao": "",
       "tbn": "", "tbs": "", "tg": "", "ibutgLido": "", "atividade": "", "regime": "",
@@ -174,7 +174,7 @@ Responda SOMENTE com um bloco JSON válido, sem texto antes ou depois, neste for
   "diligencia": {"vistoriaData": "", "vistoriaInicio": "HH:MM", "vistoriaFim": "HH:MM", "vistoriaLocal": "", "vistoriaEndereco": "", "vistoriaPresentes": "nome – função – quem representa, um por linha", "vistoriaIntimacao": "", "vistoriaCondicoes": "", "vistoriaNotas": ""},
   "periodos": [{"empresa": "igual à lista", "inicio": "igual à lista", "fim": "igual à lista", "cargo": "", "funcao": "", "local": "", "agentes": "", "notas": "", "veiculoTipo": "", "grupoVeiculo": "", "carroceria": "", "tipoCarga": "", "conducaoH": "", "conducaoBase": "", "veiculoDepois": "", "soPenosidadeDesde": "", "abastecimento": "", "acidenteVinculo": "", "assaltoVinculo": "", "atividades": "", "tipoTransporte": "", "jornadaSemanal": "", "noturnoPernoite": "", "cargaDescarga": "", "vias": "", "riscoAcidente": "", "cabine": "", "pausas": "", "pressao": "", "fisiologicas": "", "veiculoMarca": "", "veiculoModelo": "", "veiculoAno": "", "carregaDescarrega": "Não | Carregava | Descarregava | Carregava e descarregava", "cambio": "", "segundoMotorista": "Não | Sim", "lavagemManutencao": "", "tanqueSuplementar": "", "inflamaveis": ""}],
   "quesitos": [{"origem": "", "numero": "", "texto": "", "resposta": ""}],
-  "postos": [{"nome": "", "descricao": "", "placa": "placa do veículo avaliado, se houver", "veiculoAvaliado": "marca, modelo, ano e fonte (CRLV), se houver", "infoTrabalhador": "", "infoEmpresa": "", "agentes": "", "fontes": "", "viaPeriodicidade": "", "jornada": "", "epc": "", "epi": "",
+  "postos": [{"nome": "", "descricao": "", "vinculos": "V1, V2… vínculos (pela ordem cronológica dos períodos) que a medição deste posto representa", "placa": "placa do veículo avaliado, se houver", "veiculoAvaliado": "marca, modelo, ano e fonte (CRLV), se houver", "infoTrabalhador": "", "infoEmpresa": "", "agentes": "", "fontes": "", "viaPeriodicidade": "", "jornada": "", "epc": "", "epi": "",
     "medicoes": [{"agente": "Ruído | Calor (IBUTG) | Vibração de corpo inteiro (VCI) | Vibração de mãos e braços (VMB) | Agente químico | Outro", "dataMedicao": "", "horaInicio": "", "horaFim": "", "equipamento": "", "relatorio": "",
       "tempoAmostragem": "", "jornada": "", "dose": "", "lavg": "", "nen": "", "lmax": "", "calibInicial": "", "calibFinal": "", "posicao": "",
       "tbn": "", "tbs": "", "tg": "", "ibutgLido": "", "atividade": "", "regime": "", "veiculo": "", "aren": "", "vdv": "", "eixo": "", "tempoExposicao": "",
@@ -354,8 +354,12 @@ export function lerJsonIA(texto) {
   const alertasCalibracao = [];
   const postos = lista(obj.postos).map((x) => ({
     ...pegar(x, CAMPOS_POSTO.map(([k]) => k)),
+    // vínculos que o posto representa ("V1, V3", pela ordem cronológica): o aplicar troca pelos registros do caso
+    ...(s(Array.isArray(x.vinculos) ? x.vinculos.join(', ') : x.vinculos) ? { vinculosTxt: s(Array.isArray(x.vinculos) ? x.vinculos.join(', ') : x.vinculos) } : {}),
     medicoes: lista(x.medicoes).map((m) => {
       const r = { agente: agenteOk(m.agente), ...pegar(m, KS_MED) };
+      // data da medição dd/mm/aaaa → AAAA-MM-DD (a conferência com a data da vistoria e a nova leitura do relatório comparam ISO)
+      if (r.dataMedicao) { const iso = dataIso(r.dataMedicao); if (iso) r.dataMedicao = iso; }
       // vibração: a jornada do aparelho vai em "tempoExposicao" (o campo da tela), não em "jornada"
       if (/Vibra/i.test(r.agente || '') && r.jornada) { if (!r.tempoExposicao) r.tempoExposicao = r.jornada; delete r.jornada; }
       if (r.q) r.q = String(r.q).trim().startsWith('3') ? '3 (NHO-01)' : '5 (NR-15, Anexo 1)';
@@ -382,7 +386,10 @@ export function lerJsonIA(texto) {
       // correção de datas de um vínculo já cadastrado: "corrigir" traz o início e o fim que estão no app
       ...(x.corrigir && typeof x.corrigir === 'object' && s(x.corrigir.inicio) ? { corrigir: { inicio: dataIso(s(x.corrigir.inicio)) || s(x.corrigir.inicio), fim: dataIso(s(x.corrigir.fim)) || s(x.corrigir.fim) } } : {}),
       ...Object.fromEntries(['tipoTransporte', 'jornadaSemanal', 'noturnoPernoite', 'cargaDescarga', 'vias', 'riscoAcidente', 'cabine', 'pausas', 'pressao', 'fisiologicas', 'grupoVeiculo', 'veiculoTipo', 'veiculoMarca', 'veiculoModelo', 'veiculoAno', 'conducaoH', 'conducaoBase', 'carroceria', 'tipoCarga', 'carregaDescarrega', 'abastecimento', 'acidenteVinculo', 'assaltoVinculo', 'cambio', 'segundoMotorista', 'lavagemManutencao', 'tanqueSuplementar', 'inflamaveis', 'veiculoDepois'].map((k) => [k, s(x[k])]).filter(([, val]) => val)),
-      ...(s(x.soPenosidadeDesde) ? { soPenosidadeDesde: dataIso(s(x.soPenosidadeDesde)) || s(x.soPenosidadeDesde) } : {}) })),
+      ...(s(x.soPenosidadeDesde) ? { soPenosidadeDesde: dataIso(s(x.soPenosidadeDesde)) || s(x.soPenosidadeDesde) } : {}),
+      // conclusão da penosidade já decidida pelo signatário (texto padrão Sim / Não) e sugestões do app recusadas
+      ...(/^sim/i.test(s(x.penosidadeResultado)) ? { penosidadeResultado: 'Sim – caracteriza' } : /^n[ãa]o/i.test(s(x.penosidadeResultado)) ? { penosidadeResultado: 'Não – não caracteriza' } : {}),
+      ...Object.fromEntries(['sugPressao', 'sugPausas'].filter((k) => /^recusad/i.test(s(x[k]))).map((k) => [k, 'recusada'])) })),
     documentos: lista(obj.documentos).map((x) => ({ tipo: s(x.tipo), identificacao: s(x.identificacao), analise: s(x.analise) })),
     // legendas das fotos já anexadas ao caso, pelo número (ordem das fotos no app)
     fotos: lista(obj.fotos).map((x) => ({ numero: parseInt(s(x.numero), 10), legenda: s(x.legenda), ...normalizarIdentFoto(x) })).filter((x) => x.numero > 0 && (x.legenda || x.identificacao)),
@@ -553,7 +560,13 @@ export async function aplicarIA(caseId, dados, { substituir = false, criarPeriod
     const existentes = await caseChildren(caseId, 'posto');
     const porNome = new Map(existentes.map((r) => [normTxt(r.data.nome), r]));
     let ordem = existentes.reduce((m, r) => Math.max(m, r.data.ordem || 0), 0);
-    for (const { medicoes, ...p } of dados.postos) {
+    // "V1, V3" → ids dos vínculos, pela ordem cronológica (a mesma do laudo e dos agentes)
+    const persOrd = (await caseChildren(caseId, 'periodo')).filter((r) => !r.deleted)
+      .sort((a, b) => String(a.data.inicio || '').localeCompare(String(b.data.inicio || '')));
+    const idsVinculos = (txt) => [...new Set((String(txt || '').match(/\d+/g) || []).map((n) => persOrd[Number(n) - 1]?.id).filter(Boolean))];
+    for (const { medicoes, vinculosTxt, ...p } of dados.postos) {
+      const vinc = idsVinculos(vinculosTxt);
+      if (vinc.length) p.vinculos = vinc;
       let posto = porNome.get(normTxt(p.nome));
       if (!posto) {
         ordem += 1;

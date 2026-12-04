@@ -118,20 +118,25 @@ export function fundamentacaoPelasRegras(a, r) {
 export function propostasDasRegras(dados) {
   const out = [];
   for (const a of dados.agentes || []) {
-    if (!dados.periodos.some((r, i) => agenteNoVinculo(a, i))) continue;
+    const vincs = dados.periodos.filter((r, i) => agenteNoVinculo(a, i));
+    if (!vincs.length) continue;
     const r = regraDoAgente(a, dados);
     if (!r) continue;
     const x = a.data;
     const campos = {};
+    // época sem vínculo do agente no caso (ex.: "até 05/03/1997" num caso que começa em 1998): não há o que propor
+    const temAte97 = vincs.some((p) => (p.data.inicio || '0000') <= '1997-03-05');
+    const tem2014 = vincs.some((p) => !p.data.fim || p.data.fim >= '2014-10-08');
+    const fora = (k) => (k === 'resAte97' || k === 'codAte97' ? !temAte97 : k === 'resDesde2014' ? !tem2014 : false);
     // exposição eventual que o signatário já marcou "Não caracteriza": a regra não volta a pôr "Caracteriza"
     const eventual = ['frequencia', 'circunstancias', 'fundamentacao'].some((k) => RE_EVENTUAL_R.test(v(x[k]).replace(/n[aã]o\s+ocasional\s+nem\s+intermitente|nem\s+intermitente|n[aã]o\s+(?:é\s+|era\s+)?(?:eventual|ocasional|intermitente)/gi, '')));
     for (const k of ['resAte97', 'resDesde97', 'resDesde2014']) {
-      if (v(r[k]) === v(x[k]) || (k === 'resDesde97' && r.medido)) continue;
+      if (fora(k) || v(r[k]) === v(x[k]) || (k === 'resDesde97' && r.medido)) continue;
       if (eventual && x[k] === 'Não caracteriza' && r[k] === 'Caracteriza') continue;
       campos[k] = r[k];
     }
     // código vazio ou "por analogia" / "forçado": o código pela regra
-    for (const k of ['codAte97', 'codDesde97']) if (!v(x[k]) || forcado(x[k])) campos[k] = r[k];
+    for (const k of ['codAte97', 'codDesde97']) if (!fora(k) && (!v(x[k]) || forcado(x[k]))) campos[k] = r[k];
     if (!Object.keys(campos).length) continue;
     out.push({ a, r, campos });
   }

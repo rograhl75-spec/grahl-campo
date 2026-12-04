@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks';
-import { db, createRecord, updateFields } from '../db.js';
+import { db, createRecord, updateFields, softDelete } from '../db.js';
+import { confirmar } from './dialogo.jsx';
+import { Icone } from './Icone.jsx';
 import { avisarAlteracao } from '../sync.js';
 import { FASE, NOVO_CASO, etapaDaFase } from '../schema.js';
 import { dataBR } from '../docx/reports.js';
@@ -213,6 +215,13 @@ function CartaoCaso({ c }) {
   const d = c.data;
   const [sig, cls, rotTipo] = siglaTipo(d);
   const prox = proximaData(d);
+  // lixeira direto no cartão: sem abrir o caso (restaura em Configurações → Lixeira)
+  const excluir = async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (!await confirmar(`Mover "${d.autorNome || d.contratante || 'caso sem nome'}" para a lixeira? Ele pode ser restaurado em Configurações → Lixeira.`, { ok: 'Mover para a lixeira' })) return;
+    await softDelete(c.id);
+    avisarAlteracao();
+  };
   return (
     <a class={`cartao ${cls}`} href={`#/caso/${c.id}/${etapaDaFase(d) || 'autos'}`}>
       <div class="cartao-topo">
@@ -226,6 +235,7 @@ function CartaoCaso({ c }) {
       {d.juizo && <div class="cartao-juizo">{d.juizo}</div>}
       <div class="cartao-rodape">
         {prox ? <span class={prox[2] || diasAte(prox[1]) <= 7 ? 'data-alerta' : ''}>{prox[2] ? '⚠ ' : ''}{prox[0]}{prox[2] ? ' vencido' : ''}: <b>{dataBR(prox[1])}</b></span> : <span class="suave">Sem data marcada</span>}
+        <button type="button" class="cartao-lixeira" aria-label="Mover o caso para a lixeira" title="Mover para a lixeira" onClick={excluir}><Icone nome="lixeira" tam={17} /></button>
       </div>
     </a>
   );
